@@ -90,6 +90,30 @@ test('visibility rules accept numeric, display and boolean values and fail open 
   assert.ok(!show('unknown.key'))
 })
 
+test('visibility compares converted speed before display rounding', () => {
+  const { isVisible } = sensors(stock.tokens, { speed: '56' })
+  const show = (visibleWhen: string) => isVisible({ id: 'test', visibleWhen })
+  assert.ok(show('speed_mph <= 35'))
+  assert.ok(!show('speed_mph >= 35'))
+  assert.ok(show('speed_mph == 34.796776'))
+  assert.ok(show('speed_kmh == 56'))
+})
+
+test('visibility distinguishes missing albums from nonempty text and zero', () => {
+  const paused = sensors(stock.tokens, { 'media.playing': '0' })
+  const untitled = sensors(stock.tokens, { 'media.playing': '1', 'media.album': '' })
+  const playing = sensors(stock.tokens, { 'media.playing': '1', 'media.album': 'Live' })
+  const empty = { id: 'test', visibleWhen: "media.album == ''" }
+  const present = { id: 'test', visibleWhen: "media.album != ''" }
+  assert.ok(paused.isVisible(empty))
+  assert.ok(!paused.isVisible(present))
+  assert.ok(!paused.isVisible({ id: 'test', visibleWhen: 'media.album == 0' }))
+  assert.ok(untitled.isVisible(empty))
+  assert.ok(!untitled.isVisible(present))
+  assert.ok(!playing.isVisible(empty))
+  assert.ok(playing.isVisible(present))
+})
+
 test('live labels and gauge bounds convert temperature and distance together', () => {
   const sim = sensors(
     { ...stock.tokens, tempUnit: 'C', speedUnit: 'mph' },
