@@ -18,6 +18,7 @@ type Dialog =
   | 'simulation'
   | 'saveAs'
 type Snapshot = { theme: Theme; id: string }
+type Activity = 'working' | 'switching'
 export type Studio = ReturnType<typeof useStudio>
 export function useStudio() {
   const [desktop, setDesktop] = useState(false)
@@ -25,9 +26,11 @@ export function useStudio() {
   const [entries, list] = useState<Entry[]>([])
   const [current, set] = useState<Snapshot>()
   const [dialog, open] = useState<Dialog>()
+  const modal = dialog !== undefined && dialog !== 'welcome'
   const [notice, notify] = useState('')
   const [error, fail] = useState('')
-  const [busy, lock] = useState(false)
+  const [activity, lock] = useState<Activity>()
+  const busy = activity !== undefined
   const [pages, setPages] = useState<Record<string, number>>({})
   const [simulate, play] = useState(false)
   const [telemetry, sensors] = useState<Record<string, string>>({})
@@ -43,7 +46,7 @@ export function useStudio() {
       'recentList',
       [next.key, ...previous.filter((k) => k !== next.key)].slice(0, 12).join(','),
     )
-    localStorage.setItem('recent', next.key)
+    if (!desktop) localStorage.setItem('recent', next.key)
     setPack(next)
     set({ id: next.layout.root.id, theme: next.layout })
     history.current = { past: [], future: [] }
@@ -52,10 +55,10 @@ export function useStudio() {
     open(undefined)
     inspect(false)
   }
-  async function run(task: () => Promise<unknown>) {
+  async function run(task: () => Promise<unknown>, activity: Activity = 'working') {
     if (running.current) return
     running.current = true
-    lock(true)
+    lock(activity)
     fail('')
     notify('')
     try {
@@ -65,7 +68,7 @@ export function useStudio() {
       fail(e instanceof Error ? e.message : String(e))
     } finally {
       running.current = false
-      lock(false)
+      lock(undefined)
     }
   }
   async function refresh() {
@@ -87,6 +90,7 @@ export function useStudio() {
         .join(','),
     )
     if (pack?.key === key) {
+      open(undefined)
       setPack(undefined)
       set(undefined)
       localStorage.removeItem('recent')
@@ -104,10 +108,10 @@ export function useStudio() {
       const mode = await api<{ desktop: boolean }>('workspace')
       setDesktop(mode.desktop)
       const items = await refresh()
-      const recent =
-        items.find((e) => e.key === localStorage.getItem('recent')) ?? (mode.desktop ? undefined : items[0])
+      if (mode.desktop) return
+      const recent = items.find((e) => e.key === localStorage.getItem('recent')) ?? items[0]
       if (recent) await load(recent.key)
-      else if (!mode.desktop) await createStarter()
+      else await createStarter()
     })
   }
   useEffect(() => {
@@ -123,10 +127,10 @@ export function useStudio() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
   useEffect(() => {
-    if (!dirty || busy || dialog || error) return
+    if (!dirty || busy || modal || error) return
     const timer = setTimeout(() => void run(save), 900)
     return () => clearTimeout(timer)
-  }, [theme, dirty, busy, dialog, error, pack])
+  }, [theme, dirty, busy, modal, error, pack])
   useEffect(() => {
     if (!notice) return
     const id = setTimeout(() => notify(''), 4000)
@@ -212,7 +216,7 @@ export function useStudio() {
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (dialog || busy) return
+      if (modal || busy || (e.target as HTMLElement).closest('dialog')) return
       const mod = e.metaKey || e.ctrlKey
       const k = e.key.toLowerCase()
       if (mod && k === 's') {
@@ -265,6 +269,8 @@ export function useStudio() {
     notice,
     notify,
     busy,
+    switching: activity === 'switching',
+    switchProject: (task: () => Promise<unknown>) => run(task, 'switching'),
     run,
     dirty,
     save,

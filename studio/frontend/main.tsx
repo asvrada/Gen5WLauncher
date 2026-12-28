@@ -278,7 +278,7 @@ function App() {
         e.preventDefault()
         const files = Array.from(e.dataTransfer.files)
         if (files.length)
-          void s.run(async () => {
+          void s.switchProject(async () => {
             await s.save()
             s.activate(await importFiles(files))
             await s.refresh()
@@ -286,12 +286,12 @@ function App() {
       }}
     >
       {(!s.desktop || s.theme) && (
-        <header className="row top">
+        <header className="row top" inert={s.switching}>
           <div className="brand">
             <GalleryVerticalEnd />
             Gen5W <span>Studio</span>
           </div>
-          <button title="Open theme" onClick={() => s.open(s.desktop ? 'welcome' : 'library')}>
+          <button title="Open project" onClick={() => s.open(s.desktop ? 'welcome' : 'library')}>
             <FolderOpen />
             Open
           </button>
@@ -348,7 +348,7 @@ function App() {
         </div>
       )}
       {s.theme && s.node && s.pack ? (
-        <main>
+        <main inert={s.switching}>
           {!full && <LayersPanel s={s} />}
           <Stage s={s} />
           {!full && (
