@@ -33,11 +33,8 @@ Download **Gen5W Studio** from [Releases](../../releases). Choose **x64** for In
 | macOS | Extract the ZIP and open `Gen5W Studio.app`. |
 | Linux | Mark the `.AppImage` executable with `chmod +x` and run it. The host needs AppImage support. |
 
-The builds have no publisher certificate or Apple notarization. Windows and macOS may warn or block launch. Use a trusted release. Install FFmpeg on your `PATH` only for video conversion.
+Optionally, install FFmpeg on your `PATH` for video conversion.
 
-- **New theme**, **Save as**, **Import ZIP** and Theme Store downloads ask for an empty folder. If you select `Documents/Themes`, Studio saves `Documents/Themes/layout.json` and the assets there. For a group import, it creates one subfolder per theme.
-- **Open folder** edits an existing theme in place. Changes save automatically. Removing a recent theme leaves its files on disk.
-- Preview and animate your design, generate an **AI Context** prompt, publish to the Theme Store, or export a ThemePack or USB ZIP. To include the launcher, supply the separate `gen5w-launcher-<version>-nemesis.zip` in the export dialog.
 - To uninstall, quit Studio and delete the executable or app bundle. Your themes stay in their folders. To also remove the recent list and local settings, delete the `Gen5W Studio` directory under `%APPDATA%` on Windows, `~/Library/Application Support` on macOS, or `$XDG_CONFIG_HOME` (usually `~/.config`) on Linux.
 
 ![Gen5W Studio visual theme designer](docs/images/gen5w-studio.png)
@@ -80,36 +77,59 @@ On compatible Gen5W hybrids, bind a text widget with `"title": "{value}"` and se
 
 ## Building From Source
 
-### Prerequisites
+### How to develop locally
 
-- **Studio** requires [Node.js](https://nodejs.org/) 22.14 or newer, and npm. Install FFmpeg on your `PATH` only if you need video conversion.
-- For **Android launcher builds**, set `JAVA_HOME` to JDK 17 and `ANDROID_HOME` to an Android SDK with Platform 28 or 19 and Build Tools 35.0.x. Provide the stock Gen5W `framework-res.apk` at `oem/framework-res.apk` or set `GEN5W_FRAMEWORK_RES` to its path. See the [Android build guide](docs/build.md) for signing requirements.
+Install [Node.js](https://nodejs.org/) 22.14 or newer with npm. CI uses Node.js 24. Studio only needs FFmpeg on your `PATH` for video conversion.
 
-### Commands
+Run all commands from the repository root.
 
-From the repository root, install dependencies and start Studio.
+#### Install and run Studio
 
 ```sh
 npm ci
 npm start
 ```
 
-`npm start` builds Studio and opens the desktop window. To test it and build a portable download for this computer, run the following commands.
+`npm start` builds Studio and opens the Electron window. After editing the source, quit Studio and run `npm start` again. Hot reload is unavailable. To build without launching the app, run `npm run build`.
+
+#### Build a portable app
+
+```sh
+npm run package
+```
+
+This builds a portable app for your current operating system and CPU architecture in `dist/studio/`. See [Build and publish Studio](docs/build.md#build-and-publish-studio) for the six release builds.
+
+#### Run the tests
 
 ```sh
 npm run typecheck
 npm test
-npm run package
+npm run build
 npm run test:desktop
 ```
 
-`npm run package` writes the portable app to `dist/studio/`. See [Build and publish Studio](docs/build.md#build-and-publish-studio) for the six tag builds. Android tools and signing keys are only needed for launcher builds.
+The desktop test launches the latest local build with a temporary profile. To also test importing and exporting a downloaded ThemePack, pass its ZIP path after `--`.
 
-| Command | When to use it |
+```sh
+npm run test:desktop -- "/path/to/cyberwave-n.zip"
+```
+
+The browser tests use a temporary local server to exercise the editor. Install Playwright’s Chromium browser before the first run.
+
+```sh
+npx playwright install chromium
+npm run test:browser
+```
+
+### Build the Android launcher
+
+For Android builds, set `JAVA_HOME` to JDK 17 and `ANDROID_HOME` to an Android SDK with Platform 28 or 19 and Build Tools 35.0.x. Place the stock Gen5W `framework-res.apk` at `oem/framework-res.apk` or set `GEN5W_FRAMEWORK_RES` to its path. See the [Android build guide](docs/build.md#set-up-the-android-build) for setup and signing requirements.
+
+| Command | Result |
 | --- | --- |
-| `npm run build` | Build the Electron main process and renderer without launching Studio. |
-| `npm run build:android` | Run the Java host tests, sign the launcher with a development key, and write both NEMESIS archives to `dist/development/`. |
-| `npm run release` | Build the launcher with the publisher's existing key and write both NEMESIS archives to `dist/`. |
+| `npm run build:android` | Runs the Java host tests, signs the launcher with a development key and writes both NEMESIS archives to `dist/development/`. |
+| `npm run release` | Signs the launcher with the [publisher’s existing key](docs/build.md#build-an-android-publisher-release) and writes both NEMESIS archives to `dist/`. |
 
 ---
 
