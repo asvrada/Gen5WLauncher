@@ -5,7 +5,18 @@ import type { Theme, LayoutNode } from '../shared/model.ts'
 import { find, insert, move, parent, reveal, validate, copyNode } from './tree.ts'
 
 type Dialog =
-  'library' | 'new' | 'add' | 'export' | 'assets' | 'store' | 'json' | 'ai' | 'news' | 'simulation' | 'saveAs'
+  | 'welcome'
+  | 'library'
+  | 'new'
+  | 'add'
+  | 'export'
+  | 'assets'
+  | 'store'
+  | 'json'
+  | 'ai'
+  | 'news'
+  | 'simulation'
+  | 'saveAs'
 type Snapshot = { theme: Theme; id: string }
 export type Studio = ReturnType<typeof useStudio>
 export function useStudio() {
@@ -84,6 +95,7 @@ export function useStudio() {
     await refresh()
   }
   async function createStarter() {
+    await save()
     activate(await api<Pack>('packs', { starter: true }))
     await refresh()
   }

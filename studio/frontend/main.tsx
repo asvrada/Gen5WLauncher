@@ -33,7 +33,7 @@ import {
   X,
 } from 'lucide-react'
 import catalog from './presets.ts'
-import { Dialogs, ThemeActions } from './Dialogs.tsx'
+import { Dialogs, Welcome } from './Dialogs.tsx'
 import { Inspector } from './Inspector.tsx'
 import { pageTarget } from './preview/layout.ts'
 import { Preview } from './preview/index.tsx'
@@ -291,7 +291,7 @@ function App() {
             <GalleryVerticalEnd />
             Gen5W <span>Studio</span>
           </div>
-          <button title="Open theme" onClick={() => s.open('library')}>
+          <button title="Open theme" onClick={() => s.open(s.desktop ? 'welcome' : 'library')}>
             <FolderOpen />
             Open
           </button>
@@ -392,18 +392,7 @@ function App() {
         </main>
       ) : s.desktop ? (
         <section className="welcome">
-          <header className="row justify-between">
-            <div className="brand">
-              <GalleryVerticalEnd /> Gen5W <span>Studio</span>
-            </div>
-            <button onClick={() => s.open('store')}>
-              <Store />
-              Theme Store
-            </button>
-          </header>
-          <h1>Start a theme</h1>
-          <p>Studio saves changes automatically in the folder you choose.</p>
-          <ThemeActions s={s} welcome />
+          <Welcome s={s} />
         </section>
       ) : (
         <div className="m-auto">

@@ -113,23 +113,42 @@ test('open edits in place, ignores unrelated files and rejects a redirected them
   assert.equal((await post('packs/open')).statusCode, 404)
 })
 
-test('ZIP and store downloads use individual destinations, grouped imports use unique safe folders', async (t) => {
+test('store downloads create unique theme folders and preserve existing files', async (t) => {
   const { folder, post, choices, calls } = fixture(t)
-  const imported = folder('Import'),
-    download = folder('Download'),
-    group = folder('Group')
-  choices.push(imported, download, group)
-  const layout = Buffer.from(JSON.stringify(blank('../CON')))
-  const bytes = zipSync({ 'layout.json': layout })
-  const zip = Buffer.from(bytes).toString('base64')
-  assert.equal((await post('packs/import', { zip })).statusCode, 200)
+  const parent = folder('Themes')
+  writeFileSync(join(parent, 'notes.txt'), 'keep')
+  choices.push(parent, parent)
+  const bytes = zipSync({ 'layout.json': Buffer.from(JSON.stringify(blank('Night Drive'))) })
   t.mock.method(globalThis, 'fetch', async () => new Response(Uint8Array.from(bytes)))
-  assert.equal((await post('store/download', { downloadUrl: '/downloads/sample.zip' })).statusCode, 200)
-  for (const dir of [imported, download]) assert.ok(readdirSync(dir).includes('layout.json'))
+  const download = () => post('store/download', { downloadUrl: '/downloads/sample.zip' })
+  assert.equal((await download()).statusCode, 200)
+  const first = join(parent, 'Night Drive', 'layout.json')
+  assert.equal(JSON.parse(readFileSync(first, 'utf8')).name, 'Night Drive')
+  writeFileSync(first, JSON.stringify(blank('My edits')))
+  assert.equal((await download()).statusCode, 200)
+  assert.equal(JSON.parse(readFileSync(first, 'utf8')).name, 'My edits')
+  assert.equal(
+    JSON.parse(readFileSync(join(parent, 'Night Drive 2', 'layout.json'), 'utf8')).name,
+    'Night Drive',
+  )
+  assert.equal(readFileSync(join(parent, 'notes.txt'), 'utf8'), 'keep')
+  assert.deepEqual(readdirSync(parent).sort(), ['Night Drive', 'Night Drive 2', 'notes.txt'])
+  assert.deepEqual(calls, ['download', 'download'])
+})
+
+test('ZIP imports use the chosen folder and grouped imports use unique safe folders', async (t) => {
+  const { folder, post, choices, calls } = fixture(t)
+  const imported = folder('Import')
+  const group = folder('Group')
+  choices.push(imported, group)
+  const layout = Buffer.from(JSON.stringify(blank('../CON')))
+  const zip = Buffer.from(zipSync({ 'layout.json': layout })).toString('base64')
+  assert.equal((await post('packs/import', { zip })).statusCode, 200)
+  assert.ok(readdirSync(imported).includes('layout.json'))
   const files = { 'a/layout.json': layout.toString('base64'), 'b/layout.json': layout.toString('base64') }
   assert.equal((await post('packs/import', { files })).statusCode, 200)
   assert.deepEqual(readdirSync(group).sort(), ['_CON', '_CON 2'])
-  assert.deepEqual(calls, ['import', 'download', 'import'])
+  assert.deepEqual(calls, ['import', 'import'])
 })
 
 test('a registry write failure rolls back only the new files and leaves the chosen folder', async (t) => {

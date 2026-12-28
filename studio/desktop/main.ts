@@ -13,7 +13,7 @@ const titles = {
   open: 'Open a theme folder containing layout.json',
   create: 'Choose an empty folder for your new theme',
   duplicate: 'Choose an empty folder for the copy',
-  download: 'Choose an empty folder for the download',
+  download: 'Choose where to create the theme folder',
   import: 'Choose an empty folder for the import',
 }
 
@@ -23,7 +23,7 @@ function registerStudio(win: BrowserWindow, profile: Electron.Session) {
     const open = purpose === 'open'
     const result = await dialog.showOpenDialog(win, {
       title: titles[purpose],
-      buttonLabel: open ? 'Open theme' : 'Use empty folder',
+      buttonLabel: open ? 'Open theme' : purpose === 'download' ? 'Save here' : 'Use empty folder',
       properties: open ? ['openDirectory'] : ['openDirectory', 'createDirectory'],
     })
     return result.canceled ? undefined : result.filePaths[0]

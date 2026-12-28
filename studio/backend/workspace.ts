@@ -132,7 +132,8 @@ export class Workspace {
     inspect: (path: string, key: string) => T,
   ) {
     const parent = this.desktop ? await this.choose(purpose) : this.root
-    if (this.desktop && readdirSync(parent).length)
+    const download = purpose === 'download'
+    if (this.desktop && !download && readdirSync(parent).length)
       throw new PackError('Choose an empty folder. Studio will not replace existing files.')
     const next = new Map(this.folders)
     const dirs = new Set<string>()
@@ -141,7 +142,7 @@ export class Workspace {
       const results = groups.map(({ name, files }) => {
         let dir = parent
         const key = randomUUID()
-        if (!this.desktop || groups.length > 1) {
+        if (!this.desktop || download || groups.length > 1) {
           dir = child(parent, this.desktop ? name : key)
           dirs.add(dir)
         }

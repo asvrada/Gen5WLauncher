@@ -6,7 +6,8 @@
   --light: #dce7f6;
   --accent: #58e2c0;
   --panel: #141b26;
-  background: #0d131d;
+  --background: #0d131d;
+  background: var(--background);
   color: var(--light);
   font:
     13px/1.45 -apple-system,
@@ -298,12 +299,17 @@ dialog {
   border-radius: 14px;
   box-shadow: 0 25px 80px #0008;
 }
-dialog.compact {
+dialog:is(.library, .export, .new, .saveAs) {
   width: min(540px, 90vw);
 }
 dialog::backdrop {
   background: #030912ac;
   backdrop-filter: blur(3px);
+}
+dialog.welcome::backdrop,
+dialog.new::backdrop {
+  background: var(--background);
+  backdrop-filter: none;
 }
 dialog header {
   position: sticky;
@@ -329,7 +335,7 @@ small {
   margin: 9px 0 14px;
   overflow-wrap: anywhere;
 }
-dialog button:not(.primary),
+dialog:where(:not(.welcome)) button:not(.primary),
 .button {
   background: #233044;
 }

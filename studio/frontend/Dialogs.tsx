@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { Car, Download, FolderOpen, History, Plus, X, Trash2 } from 'lucide-react'
+import {
+  Car,
+  Download,
+  FolderOpen,
+  GalleryVerticalEnd,
+  History,
+  Plus,
+  Store as StoreIcon,
+  X,
+  Trash2,
+} from 'lucide-react'
 import { api, dataURL, download, response, importFiles, type Pack } from './api.ts'
 import { type Studio } from './useStudio.ts'
 import { buildNode, composites, find, layouts, validate } from './tree.ts'
@@ -107,7 +117,33 @@ function NewTheme({ s }: Props) {
     </form>
   )
 }
-export function ThemeActions({ s, welcome = false }: Props & { welcome?: boolean }) {
+function CloseButton({ s }: Props) {
+  return (
+    <button disabled={s.busy} aria-label="Close" onClick={() => s.open(undefined)}>
+      <X />
+    </button>
+  )
+}
+export function Welcome({ s }: Props) {
+  return (
+    <>
+      <div className="row">
+        <div className="brand">
+          <GalleryVerticalEnd /> Gen5W <span>Studio</span>
+        </div>
+        <button className="ml-auto" disabled={s.busy} onClick={() => s.open('store')}>
+          <StoreIcon />
+          Theme Store
+        </button>
+        {s.dialog === 'welcome' && <CloseButton s={s} />}
+      </div>
+      <h1>{titles.welcome}</h1>
+      <p>Studio saves changes automatically in the folder you choose.</p>
+      <ThemeActions s={s} welcome />
+    </>
+  )
+}
+function ThemeActions({ s, welcome = false }: Props & { welcome?: boolean }) {
   const zip = useRef<HTMLInputElement>(null)
   const folders = useRef<HTMLInputElement>(null)
   function pickFiles(e: React.ChangeEvent<HTMLInputElement>) {
@@ -165,14 +201,11 @@ export function ThemeActions({ s, welcome = false }: Props & { welcome?: boolean
   return (
     <fieldset disabled={s.busy}>
       <section>
-        <div>
-          <h2>Create</h2>
-          Choose an empty folder for a new theme or a copy of Obsidian Circuit EV.
-        </div>
+        <h2>Create</h2>
         {create}
         <button onClick={() => void s.run(s.createStarter)}>
           <Car />
-          Use default EV theme
+          Start with template
         </button>
       </section>
       <section>
@@ -675,6 +708,7 @@ function Simulation({ s }: Props) {
   )
 }
 const titles = {
+  welcome: 'Start a theme',
   library: 'Open theme',
   new: 'New theme',
   saveAs: 'Save a copy',
@@ -702,19 +736,22 @@ export function Dialogs({ s }: Props) {
         e.preventDefault()
         if (!s.busy) s.open(undefined)
       }}
-      className={['library', 'export', 'new', 'saveAs'].includes(d) ? 'compact' : ''}
+      aria-label={titles[d]}
+      className={d}
     >
-      <header className="row">
-        <h2>{titles[d]}</h2>
-        <button disabled={s.busy} className="ml-auto" aria-label="Close" onClick={() => s.open(undefined)}>
-          <X />
-        </button>
-      </header>
+      {d !== 'welcome' && (
+        <header className="row justify-between">
+          <h2>{titles[d]}</h2>
+          <CloseButton s={s} />
+        </header>
+      )}
       {s.error && <p role="alert">{s.error}</p>}
       {s.notice && <p role="status">{s.notice}</p>}
       {s.busy && <progress />}
       <fieldset disabled={s.busy}>
-        {d === 'library' ? (
+        {d === 'welcome' ? (
+          <Welcome s={s} />
+        ) : d === 'library' ? (
           <Library s={s} />
         ) : d === 'new' || d === 'saveAs' ? (
           <NewTheme s={s} />

@@ -107,6 +107,14 @@ async function smoke(app: ElectronApplication) {
   const screenshot = async (name: string) => {
     if (evidence) await page.screenshot({ path: join(evidence, name + '.png') })
   }
+  async function checkScreen(name: string) {
+    const backdrop = await dialog.evaluate((el) => getComputedStyle(el, '::backdrop').backgroundColor)
+    assert.equal(
+      backdrop,
+      await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor),
+    )
+    await screenshot(name)
+  }
   const original = folder('First theme')
   const copy = folder('Copy')
   const occupied = folder('Occupied')
@@ -117,7 +125,7 @@ async function smoke(app: ElectronApplication) {
   await expect(page).toHaveURL(/^studio:\/\/app\//)
   assert.ok(await page.evaluate(() => window.isSecureContext))
   await screenshot('welcome')
-  const useDefault = button('Use default EV theme')
+  const useDefault = button('Start with template')
   for (const action of [button('Open folder'), useDefault]) {
     const cancellation = await choose(null)
     await action.click()
@@ -142,6 +150,33 @@ async function smoke(app: ElectronApplication) {
   }
   await screenshot('default-ev')
   console.log('Passed default EV theme creation, preview and copied assets')
+
+  await button('Theme').click()
+  await page.getByLabel('Name', { exact: true }).fill('My EV')
+  await button('Open').click()
+  await expect(dialog.getByRole('heading', { name: 'Start a theme' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Theme Store' })).toBeVisible()
+  await checkScreen('open')
+  await page.keyboard.press('Escape')
+  await preview('My EV')
+  await expect(page.getByTitle('Undo', { exact: true })).toBeEnabled()
+  await button('Open').click()
+  await button('Browse recent themes').click()
+  await expect(page.getByPlaceholder('Filter local themes')).toBeVisible()
+  await button('Close').click()
+  await preview('My EV')
+  await page.getByLabel('Name', { exact: true }).fill('Saved EV')
+  await button('Open').click()
+  await choose(folder('Another EV'))
+  await useDefault.click()
+  await preview('Obsidian Circuit EV')
+  assert.equal(layout(ev).name, 'Saved EV')
+  await button('New').click()
+  await expect(page.getByLabel('Theme name')).toBeVisible()
+  await checkScreen('new')
+  await button('Close').click()
+  await preview('Obsidian Circuit EV')
+  console.log('Passed Open, recent themes, cancel, template switch with pending edits and New')
 
   await button('Open').click()
   await button('New theme').click()
@@ -221,7 +256,7 @@ async function storeDownload(app: ElectronApplication) {
     'Theme preview, Store sample',
   )
   assert.equal(
-    JSON.parse(readFileSync(join(temp, 'Store theme', 'layout.json'), 'utf8')).name,
+    JSON.parse(readFileSync(join(temp, 'Themes', 'Store sample', 'layout.json'), 'utf8')).name,
     'Store sample',
   )
 }
@@ -232,7 +267,8 @@ try {
   app = await launch()
   await smoke(app)
   if (!process.argv[2]) {
-    const destination = folder('Store theme')
+    const destination = folder('Themes')
+    writeFileSync(join(destination, 'notes.txt'), 'keep')
     const theme = { name: 'Store sample', id: 'sample', downloadUrl: '/downloads/sample.zip' }
     const layout = { ...JSON.parse(readFileSync(join(temp, 'First theme', 'layout.json'), 'utf8')), ...theme }
     const zip = archive(new Map([['layout.json', Buffer.from(JSON.stringify(layout))]]))
