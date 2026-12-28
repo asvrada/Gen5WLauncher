@@ -1,4 +1,4 @@
-# Build the Gen5W launcher
+# Build Studio and the Gen5W launcher
 
 Run `npm ci` in the checkout before you use these commands. Studio can edit and export themes without Java or the Android SDK.
 
@@ -9,7 +9,7 @@ Run `npm ci` in the checkout before you use these commands. Studio can edit and 
 3. Run `npm run version:sync` to update `package-lock.json`, `AndroidManifest.xml`, and `HomeSwitcher.java`.
 4. Run `npm run version:check` and commit the updated files together.
 
-Studio uses the package version for its version button, AI authoring context, catalog, exported `studioVersion`, and ZIP filename. Each theme keeps its own version and revision. The Android build uses the same release version for the launcher and NEMESIS package.
+Studio uses the package version for its version button, AI authoring context, catalog, exported `studioVersion`, and download filenames. Each theme keeps its own version and revision. The Android build uses the same release version for the launcher and NEMESIS package.
 
 For GitHub tags that start with `v`, the check requires an exact match such as `v0.6.6`. The check leaves the working tree unchanged. It does not create a tag or publish a release.
 
@@ -29,7 +29,7 @@ The standard Android SDK lacks this attribute. The compiler needs the stock Gen5
 2. `oem/framework-res.apk` in the checkout.
 3. `../Gen5WThemer/oem-dump/Gen5W_Theme_Dump/04_apks/framework/framework-res.apk` in a sibling project.
 
-If none of these files exists, `npm run build:android`, `npm run package`, and `npm run release` stop before Android compilation. The framework is only a compiler input. The build leaves it out of the installer and verifies `android:disableSS=true` on both activities in the signed APK.
+If none of these files exists, `npm run build:android` and `npm run release` stop before Android compilation. The framework is only a compiler input. The build leaves it out of the installer and verifies `android:disableSS=true` on both activities in the signed APK.
 
 ## Build a development installer
 
@@ -43,20 +43,24 @@ The USB installer `gen5w-launcher-<version>-nemesis.zip` contains the other ZIP,
 
 To compare with another local build, run `npm run compare:android -- path/to/reference-usb.zip`. Use the same SDK and Build Tools for both builds. The comparison excludes the APK signer certificate, signature, and ZIP container metadata.
 
-## Package Studio with a development installer
+## Build and publish Studio
 
-Run `npm run package` to build both NEMESIS ZIPs and `Gen5WStudio-v<version>-web.zip` in `dist/development/`. Studio embeds the exact USB installer built in this run. Once you have installed the dependencies and Android tools and supplied the stock framework, the build runs offline.
+Run `npm run package` on the target OS and CPU. The first build downloads Electron and packaging tools. The output under `dist/studio/` includes one portable download plus a staging directory. Distribute only the `.exe`, `.AppImage` or Mac ZIP.
 
-When running Studio from source, run `npm run build:android` before choosing **Include NEMESIS launcher installer**. You can also select a custom installer ZIP. Running Studio and exporting themes alone require no Android build.
+Run `npm run test:desktop` after building. Add `-- path/to/theme.zip` to exercise a local ThemePack. Set `STUDIO_EXECUTABLE` to an absolute path to test the staged executable. The test launches Electron with a temporary profile, supplies test folders at the native dialogs and checks the exported layout, manifest, thumbnail and asset hashes.
 
-## Build a publisher release
+Push a tag matching the package version, such as `studio-v0.6.6`, to publish Studio independently. A shared `v0.6.6` tag also builds Studio. The [Studio workflow](../.github/workflows/studio.yml) builds and tests x64 and arm64 on Windows, macOS and Linux. When all six packages and the Studio checks pass, it creates a GitHub release or updates the Studio files on the matching release. A branch push or manual run produces test artifacts only.
+
+Studio uses the default theme from the Android source tree. Its release needs no Android SDK, framework APK or signing key. To include a launcher in a USB export, select **Include NEMESIS launcher installer** and choose an existing outer USB ZIP. Studio never fetches or builds an installer during export.
+
+## Build an Android publisher release
 
 1. Complete the Android setup and [update the version](#change-the-release-version).
 2. Keep the original publisher keystore at `keys/gen5w-launcher-app.p12`. The original build uses the same path and PKCS12 format.
 3. Supply its password through the `GEN5W_KEYSTORE_PASS` environment variable using your secret manager.
-4. Run `npm run release`. The command writes the USB installer, NEMESIS package, and Studio ZIP to `dist/`. It does not publish them.
+4. Run `npm run release`. The command writes the USB installer and NEMESIS package to `dist/`. It does not publish them.
 
-The release build never generates a key. It verifies the signed APK with `apksigner` and requires a single signer whose SHA-256 certificate fingerprint matches the [v0.6.5 publisher](https://github.com/DVWburner/Gen5WLauncher/releases/tag/v0.6.5). A missing key, missing password, or different certificate stops the build before it writes release archives. Studio embeds the USB installer built from that verified APK.
+The release build never generates a key. It verifies the signed APK with `apksigner` and requires a single signer whose SHA-256 certificate fingerprint matches the [v0.6.5 publisher](https://github.com/DVWburner/Gen5WLauncher/releases/tag/v0.6.5). A missing key, missing password, or different certificate stops the build before it writes release archives.
 
 ## Other build commands
 
