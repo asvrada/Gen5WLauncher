@@ -392,16 +392,18 @@ function App() {
         </main>
       ) : s.desktop ? (
         <section className="welcome">
-          <div className="brand">
-            <GalleryVerticalEnd /> Gen5W <span>Studio</span>
-          </div>
+          <header className="row justify-between">
+            <div className="brand">
+              <GalleryVerticalEnd /> Gen5W <span>Studio</span>
+            </div>
+            <button onClick={() => s.open('store')}>
+              <Store />
+              Theme Store
+            </button>
+          </header>
           <h1>Start a theme</h1>
-          <p>
-            Choose an empty folder for a new theme, or open a folder containing layout.json. Changes save
-            automatically in that folder.
-          </p>
-          <ThemeActions s={s} />
-          {!!s.entries.length && <button onClick={() => s.open('library')}>Browse recent themes</button>}
+          <p>Studio saves changes automatically in the folder you choose.</p>
+          <ThemeActions s={s} welcome />
         </section>
       ) : (
         <div className="m-auto">

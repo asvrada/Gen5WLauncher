@@ -29,12 +29,12 @@ function folder(name: string) {
   mkdirSync(dir)
   return dir
 }
+const starter = resolve('android/app/assets/packs/default')
 function bundledZip() {
-  const root = resolve('android/app/assets/packs/default')
   const files: Files = new Map()
-  for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
+  for (const entry of readdirSync(starter, { recursive: true, withFileTypes: true })) {
     const file = join(entry.parentPath, entry.name)
-    const path = relative(root, file).replaceAll('\\', '/')
+    const path = relative(starter, file).replaceAll('\\', '/')
     if (entry.isFile() && !junk(path)) files.set(path, readFileSync(file))
   }
   const zip = join(temp, 'default.zip')
@@ -117,13 +117,33 @@ async function smoke(app: ElectronApplication) {
   await expect(page).toHaveURL(/^studio:\/\/app\//)
   assert.ok(await page.evaluate(() => window.isSecureContext))
   await screenshot('welcome')
-  const cancellation = await choose(null)
-  await button('Open folder').click()
-  await expect.poll(async () => (await cancellation.jsonValue()).calls).toBe(1)
-  await expect(page.locator('progress')).toHaveCount(0)
-  await expect(page.getByRole('alert')).toBeHidden()
-  await expect(canvas).toHaveCount(0)
+  const useDefault = button('Use default EV theme')
+  for (const action of [button('Open folder'), useDefault]) {
+    const cancellation = await choose(null)
+    await action.click()
+    await expect.poll(async () => (await cancellation.jsonValue()).calls).toBe(1)
+    await expect(page.locator('progress')).toHaveCount(0)
+    await expect(page.getByRole('alert')).toBeHidden()
+    await expect(canvas).toHaveCount(0)
+  }
+  await choose(occupied)
+  await useDefault.click()
+  await expect(page.getByRole('alert')).toContainText(/empty/i)
+  assert.deepEqual(readdirSync(occupied), ['keep.txt'])
+  assert.equal(readFileSync(join(occupied, 'keep.txt'), 'utf8'), 'existing data')
 
+  const ev = folder('Default EV')
+  await choose(ev)
+  await useDefault.click()
+  await preview('Obsidian Circuit EV')
+  assert.deepEqual(layout(ev), layoutFrom(layout(starter)))
+  for (const path of ['icons/car.svg', 'anim/wave/frames.json', 'anim/wave/f_0001.jpg']) {
+    assert.deepEqual(readFileSync(join(ev, path)), readFileSync(join(starter, path)))
+  }
+  await screenshot('default-ev')
+  console.log('Passed default EV theme creation, preview and copied assets')
+
+  await button('Open').click()
   await button('New theme').click()
   await page.getByLabel('Theme name').fill('Morning')
   await choose(occupied)

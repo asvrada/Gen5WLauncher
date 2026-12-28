@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Download, FolderOpen, Plus, Store as StoreIcon, X, Trash2 } from 'lucide-react'
+import { Car, Download, FolderOpen, History, Plus, X, Trash2 } from 'lucide-react'
 import { api, dataURL, download, response, importFiles, type Pack } from './api.ts'
 import { type Studio } from './useStudio.ts'
 import { buildNode, composites, find, layouts, validate } from './tree.ts'
@@ -107,7 +107,7 @@ function NewTheme({ s }: Props) {
     </form>
   )
 }
-export function ThemeActions({ s }: Props) {
+export function ThemeActions({ s, welcome = false }: Props & { welcome?: boolean }) {
   const zip = useRef<HTMLInputElement>(null)
   const folders = useRef<HTMLInputElement>(null)
   function pickFiles(e: React.ChangeEvent<HTMLInputElement>) {
@@ -120,26 +120,28 @@ export function ThemeActions({ s }: Props) {
       await s.refresh()
     })
   }
-  return (
-    <div className="row wrap">
-      <button className="primary" onClick={() => s.open('new')}>
-        <Plus />
-        New theme
-      </button>
-      {s.desktop && (
-        <button
-          onClick={() =>
-            void s.run(async () => {
-              await s.save()
-              s.activate(await api<Pack>('packs/open', {}))
-              await s.refresh()
-            })
-          }
-        >
-          <FolderOpen />
-          Open folder
-        </button>
-      )}
+  const create = (
+    <button className="primary" onClick={() => s.open('new')}>
+      <Plus />
+      New theme
+    </button>
+  )
+  const open = s.desktop && (
+    <button
+      onClick={() =>
+        void s.run(async () => {
+          await s.save()
+          s.activate(await api<Pack>('packs/open', {}))
+          await s.refresh()
+        })
+      }
+    >
+      <FolderOpen />
+      Open folder
+    </button>
+  )
+  const imports = (
+    <>
       <button onClick={() => zip.current?.click()}>
         <Download />
         Import ZIP
@@ -150,13 +152,50 @@ export function ThemeActions({ s }: Props) {
         {s.desktop ? 'Import folders' : 'Open folder'}
       </button>
       <input hidden ref={folders} type="file" multiple {...{ webkitdirectory: '' }} onChange={pickFiles} />
-      {s.desktop && !s.dialog && (
-        <button onClick={() => s.open('store')}>
-          <StoreIcon />
-          Theme Store
+    </>
+  )
+  if (!welcome)
+    return (
+      <div className="row wrap">
+        {create}
+        {open}
+        {imports}
+      </div>
+    )
+  return (
+    <fieldset disabled={s.busy}>
+      <section>
+        <div>
+          <h2>Create</h2>
+          Choose an empty folder for a new theme or a copy of Obsidian Circuit EV.
+        </div>
+        {create}
+        <button onClick={() => void s.run(s.createStarter)}>
+          <Car />
+          Use default EV theme
         </button>
-      )}
-    </div>
+      </section>
+      <section>
+        <div>
+          <h2>Open</h2>
+          Edit a folder containing layout.json in place.
+        </div>
+        {open}
+        {!!s.entries.length && (
+          <button onClick={() => s.open('library')}>
+            <History />
+            Browse recent themes
+          </button>
+        )}
+      </section>
+      <section>
+        <div>
+          <h2>Import</h2>
+          Copy themes into an empty folder.
+        </div>
+        {imports}
+      </section>
+    </fieldset>
   )
 }
 function Library({ s }: Props) {
