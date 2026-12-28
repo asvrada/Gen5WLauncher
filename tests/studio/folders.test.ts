@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { zipSync } from 'fflate'
+import { createStudio, type DesktopOptions } from '../../studio/backend/app.ts'
+import { blank } from '../../studio/backend/packs-layout.ts'
+
+function fixture(t: TestContext) {
+  const base = mkdtempSync(join(tmpdir(), 'studio-folders-'))
+  const folder = (name: string) => {
+    const path = join(base, name)
+    mkdirSync(path)
+    return path
+  }
+  const state = folder('state')
+  const choices: (string | undefined)[] = []
+  const calls: string[] = []
+  const options: DesktopOptions = {
+    starter: resolve('android/app/assets/packs/default'),
+    chooseFolder: async (purpose) => {
+      calls.push(purpose)
+      return choices.shift()
+    },
+  }
+  const app = createStudio(state, options)
+  const post = (url: string, payload: Record<string, unknown> = {}) =>
+    app.inject({ method: 'POST', url: '/api/' + url, payload })
+  t.after(async () => {
+    await app.close()
+    rmSync(base, { recursive: true, force: true })
+  })
+  return { state, folder, app, post, choices, calls, options }
+}
+
+test('desktop saves directly into the chosen folder and reopens it by opaque key', async (t) => {
+  const { state, folder, app, post, choices, calls, options } = fixture(t)
+  const selected = folder('My theme')
+  const other = folder('Other')
+  assert.deepEqual((await app.inject('/api/packs')).json(), [])
+  assert.deepEqual(calls, [])
+  choices.push(selected, other)
+  const created = await post('packs', { starter: true, path: other })
+  assert.equal(created.statusCode, 200)
+  const { key, layout, revision } = created.json()
+  const file = join(selected, 'layout.json')
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).id, 'default')
+  assert.ok(readdirSync(join(selected, 'icons')).length)
+  const url = '/api/packs/' + key
+  layout.name = 'Updated'
+  assert.equal((await app.inject({ method: 'PUT', url, payload: { layout, revision } })).statusCode, 200)
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).name, 'Updated')
+  const copy = await post('packs', { clone: key, name: 'Copy' })
+  assert.equal(copy.statusCode, 200)
+  assert.equal(JSON.parse(readFileSync(join(other, 'layout.json'), 'utf8')).name, 'Copy')
+  assert.deepEqual(readdirSync(state), ['folders.json'])
+  await app.close()
+  const reopened = createStudio(state, options)
+  t.after(() => reopened.close())
+  assert.equal((await reopened.inject(url)).json().layout.name, 'Updated')
+  assert.deepEqual(calls, ['create', 'duplicate'])
+  assert.equal((await reopened.inject({ method: 'DELETE', url })).statusCode, 200)
+  assert.equal((await reopened.inject(url)).statusCode, 404)
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).name, 'Updated')
+})
+
+test('desktop cancellation, invalid paths and occupied folders never write a theme', async (t) => {
+  const { state, folder, app, post, choices } = fixture(t)
+  const occupied = folder('Occupied')
+  writeFileSync(join(occupied, '.keep'), 'keep')
+  choices.push(undefined, undefined, occupied)
+  assert.equal((await post('packs', { path: occupied })).statusCode, 204)
+  assert.equal((await post('packs/open', { folder: occupied })).statusCode, 204)
+  assert.match((await post('packs')).json().error, /empty folder/)
+  assert.equal((await post('packs', { clone: occupied })).statusCode, 400)
+  assert.deepEqual(readdirSync(occupied), ['.keep'])
+  assert.deepEqual(readdirSync(state), [])
+  assert.deepEqual((await app.inject('/api/packs')).json(), [])
+  assert.match(
+    (await post('packs/usb', { keys: [], installer: true })).json().error,
+    /Choose a Gen5W Launcher USB ZIP/,
+  )
+})
+
+test('open edits in place, ignores unrelated files and rejects a redirected theme directory', async (t) => {
+  const { folder, app, post, choices } = fixture(t)
+  const existing = folder('Existing')
+  const json = JSON.stringify(blank('Local'))
+  writeFileSync(join(existing, 'layout.json'), json)
+  writeFileSync(join(existing, 'notes.txt'), 'private')
+  choices.push(existing, existing)
+  const key = (await post('packs/open')).json().key
+  assert.ok(key)
+  assert.equal((await post('packs/open')).json().key, key)
+  assert.equal(readFileSync(join(existing, 'layout.json'), 'utf8'), json)
+  assert.equal((await post('packs/' + key + '/clean')).statusCode, 200)
+  assert.equal(readFileSync(join(existing, 'notes.txt'), 'utf8'), 'private')
+  renameSync(existing, existing + '-moved')
+  symlinkSync(existing + '-moved', existing, 'junction')
+  assert.equal((await app.inject('/api/packs/' + key)).statusCode, 404)
+  assert.deepEqual((await app.inject('/api/packs')).json(), [])
+  choices.push(existing)
+  assert.equal((await post('packs/open')).statusCode, 404)
+})
+
+test('ZIP and store downloads use individual destinations, grouped imports use unique safe folders', async (t) => {
+  const { folder, post, choices, calls } = fixture(t)
+  const imported = folder('Import'),
+    download = folder('Download'),
+    group = folder('Group')
+  choices.push(imported, download, group)
+  const layout = Buffer.from(JSON.stringify(blank('../CON')))
+  const bytes = zipSync({ 'layout.json': layout })
+  const zip = Buffer.from(bytes).toString('base64')
+  assert.equal((await post('packs/import', { zip })).statusCode, 200)
+  t.mock.method(globalThis, 'fetch', async () => new Response(Uint8Array.from(bytes)))
+  assert.equal((await post('store/download', { downloadUrl: '/downloads/sample.zip' })).statusCode, 200)
+  for (const dir of [imported, download]) assert.ok(readdirSync(dir).includes('layout.json'))
+  const files = { 'a/layout.json': layout.toString('base64'), 'b/layout.json': layout.toString('base64') }
+  assert.equal((await post('packs/import', { files })).statusCode, 200)
+  assert.deepEqual(readdirSync(group).sort(), ['_CON', '_CON 2'])
+  assert.deepEqual(calls, ['import', 'download', 'import'])
+})
+
+test('a registry write failure rolls back only the new files and leaves the chosen folder', async (t) => {
+  const { choices, state, folder, post } = fixture(t)
+  mkdirSync(join(state, 'folders.json'))
+  const dir = folder('rollback')
+  choices.push(dir)
+  assert.equal((await post('packs', { name: 'Rollback' })).statusCode, 400)
+  assert.deepEqual(readdirSync(dir), [])
+  assert.deepEqual(readdirSync(state), ['folders.json'])
+})

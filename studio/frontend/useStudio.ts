@@ -9,6 +9,7 @@ type Dialog =
 type Snapshot = { theme: Theme; id: string }
 export type Studio = ReturnType<typeof useStudio>
 export function useStudio() {
+  const [desktop, setDesktop] = useState(false)
   const [pack, setPack] = useState<Pack>()
   const [entries, list] = useState<Entry[]>([])
   const [current, set] = useState<Snapshot>()
@@ -49,6 +50,7 @@ export function useStudio() {
     try {
       await task()
     } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return
       fail(e instanceof Error ? e.message : String(e))
     } finally {
       running.current = false
@@ -63,12 +65,32 @@ export function useStudio() {
   async function load(key: string) {
     activate(await api<Pack>('packs/' + encodeURIComponent(key)))
   }
+  async function forget(key: string) {
+    if (pack?.key === key) await save()
+    await api('packs/' + key, undefined, 'DELETE')
+    localStorage.setItem(
+      'recentList',
+      (localStorage.getItem('recentList') ?? '')
+        .split(',')
+        .filter((k) => k !== key)
+        .join(','),
+    )
+    if (pack?.key === key) {
+      setPack(undefined)
+      set(undefined)
+      localStorage.removeItem('recent')
+      history.current = { past: [], future: [] }
+    }
+    await refresh()
+  }
   function start() {
     return run(async () => {
+      const mode = await api<{ desktop: boolean }>('workspace')
+      setDesktop(mode.desktop)
       const items = await refresh()
       const recent = items.find((e) => e.key === localStorage.getItem('recent')) ?? items[0]
       if (recent) await load(recent.key)
-      else {
+      else if (!mode.desktop) {
         activate(await api<Pack>('packs', { starter: true }))
         await refresh()
       }
@@ -214,6 +236,8 @@ export function useStudio() {
     return () => window.removeEventListener('keydown', key)
   })
   return {
+    desktop,
+    forget,
     pack,
     setPack,
     entries,

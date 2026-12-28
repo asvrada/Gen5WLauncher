@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
+import type { Workspace } from './workspace.ts'
 import { buildPack, importPack } from './packs.ts'
 
 const base = new URL('https://market.ioniqthemes.com/')
@@ -36,7 +37,7 @@ type CatalogItem = {
   sha256?: string
   fileSizeBytes?: number
 }
-export function registerStore(app: FastifyInstance, root: string) {
+export function registerStore(app: FastifyInstance, root: Workspace) {
   const auth = (token?: string): Record<string, string> => (token ? { authorization: token } : {})
   app.get<{ Querystring: { category?: string; q?: string } }>('/api/store', async (req) => {
     const query = new URLSearchParams({
@@ -80,7 +81,7 @@ export function registerStore(app: FastifyInstance, root: string) {
       (sha256 && createHash('sha256').update(zip).digest('hex') !== sha256.toLowerCase())
     )
       throw Error('Download did not match the catalog.')
-    return importPack(root, zip)
+    return importPack(root, zip, 'download')
   })
   app.post<{ Body: { key: string; thumbnail: string; revision: string } }>(
     '/api/store/publish',

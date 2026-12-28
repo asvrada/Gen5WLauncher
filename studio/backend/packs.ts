@@ -11,7 +11,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { join, resolve, dirname, extname } from 'node:path'
+import { basename, join, dirname, extname } from 'node:path'
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import sharp from 'sharp'
 import {
@@ -33,16 +33,11 @@ import {
 } from './packs-archive.ts'
 import { blank, layoutBytes, layoutFrom, referenced, release, slug } from './packs-layout.ts'
 import { convert } from './packs-media.ts'
+import { Workspace, type Purpose } from './workspace.ts'
 
-const starter = resolve('android/app/assets/packs/default')
-const workspaceKey = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
 const meta = 'layout.json'
-function directory(root: string, key: string) {
-  if (typeof key !== 'string' || !workspaceKey.test(key)) throw new PackError('Invalid theme key.')
-  const dir = join(root, key)
-  if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory())
-    throw new PackError('Theme no longer exists.', 404)
-  return dir
+function workspace(root: string | Workspace) {
+  return typeof root === 'string' ? new Workspace(root) : root
 }
 
 function filePath(dir: string, name: string) {
@@ -76,9 +71,19 @@ function names(dir: string, prefix = ''): string[] {
   return readdirSync(join(dir, prefix), { withFileTypes: true }).flatMap((entry) => {
     if (entry.name.startsWith('.') || junk(entry.name)) return []
     const name = prefix + entry.name
-    if (entry.isDirectory()) return names(dir, name + '/')
+    if (entry.isDirectory()) {
+      if (!prefix && !/^(img|media|anim|icons|fonts)$/i.test(name)) return []
+      return names(dir, safePath(name) + '/')
+    }
     if (!entry.isFile()) throw new PackError('Unexpected non-file: ' + name)
-    safePath(name)
+    if (name !== meta) {
+      // Only supported theme assets belong in a workspace ZIP or an unused-file cleanup.
+      try {
+        contentType(name)
+      } catch {
+        return []
+      }
+    }
     return [name]
   })
 }
@@ -101,8 +106,7 @@ function checkWorkspaceSize(dir: string, updates: Files) {
   }
   checkSize(pending)
 }
-function detail(root: string, key: string) {
-  const dir = directory(root, key)
+function detail(dir: string, key: string) {
   const data = read(dir, meta)
   return {
     key,
@@ -113,14 +117,16 @@ function detail(root: string, key: string) {
       .sort(),
   }
 }
-function snapshot(root: string, key: string, expected?: unknown) {
-  const files = readFiles(directory(root, key))
-  if (expected !== undefined && expected !== digest(files.get(meta)!))
+function snapshot(root: Workspace, key: string, expected?: unknown) {
+  const files = readFiles(root.directory(key))
+  const data = files.get(meta)
+  if (!data) throw new PackError('Missing layout.json in theme.')
+  if (expected !== undefined && expected !== digest(data))
     throw new PackError('The theme has changed. Reopen it before continuing.', 409)
-  return { layout: layoutFrom(parseJson(files.get(meta)!)), assets: files }
+  return { layout: layoutFrom(parseJson(data)), assets: files }
 }
 
-function prepare(files: Files) {
+function prepare(files: Files, starter: string) {
   const original = files.get(meta)
   if (!original) throw new PackError('Missing layout.json in theme.')
   const layout = layoutFrom(parseJson(original))
@@ -135,24 +141,22 @@ function prepare(files: Files) {
   for (const name of names(starter, 'icons/'))
     if (!known.has(name.toLowerCase())) files.set(name, read(starter, name))
   checkSize(files)
-  return files
+  return { name: layout.name, files }
 }
-function create(root: string, groups: Files[]) {
-  const staged = groups.map((files) => ({ files: prepare(files), key: randomUUID() }))
-  try {
-    for (const { files, key } of staged) {
-      const dir = join(root, '.' + key)
-      mkdirSync(dir)
-      for (const [name, bytes] of files) write(dir, name, bytes)
-    }
-    for (const { key } of staged) renameSync(join(root, '.' + key), join(root, key))
-    return detail(root, staged[0].key)
-  } finally {
-    for (const { key } of staged) rmSync(join(root, '.' + key), { recursive: true, force: true })
-  }
+
+function create(root: Workspace, groups: Files[], purpose: Exclude<Purpose, 'open'>) {
+  return root.create(
+    purpose,
+    groups.map((files) => prepare(files, root.starter)),
+    detail,
+  )
 }
-export async function importPack(root: string, zip: Buffer) {
-  return create(root, [await unzip(zip)])
+export async function importPack(
+  root: string | Workspace,
+  zip: Buffer,
+  purpose: 'download' | 'import' = 'import',
+) {
+  return create(workspace(root), [await unzip(zip)], purpose)
 }
 
 function folderImport(input: unknown) {
@@ -175,8 +179,13 @@ function folderImport(input: unknown) {
   return [...groups.values()]
 }
 
-export async function buildPack(root: string, key: string, thumbnail?: Buffer, expected?: unknown) {
-  const { layout, assets } = snapshot(root, key, expected)
+export async function buildPack(
+  root: string | Workspace,
+  key: string,
+  thumbnail?: Buffer,
+  expected?: unknown,
+) {
+  const { layout, assets } = snapshot(workspace(root), key, expected)
   thumbnail ??= assets.get('thumbnail.png')
   if (!thumbnail) {
     const jpg = assets.get('thumbnail.jpg')
@@ -233,16 +242,33 @@ function download(reply: FastifyReply, name: string, zip: Buffer) {
     .send(zip)
 }
 
-export function registerPacks(app: FastifyInstance, root: string) {
-  mkdirSync(root, { recursive: true })
+export function registerPacks(app: FastifyInstance, source: string | Workspace) {
+  const root = workspace(source)
+  const { starter, desktop } = root
   type Params = { Params: { key: string } }
   type Post = Params & { Body: Record<string, unknown> }
+  app.get('/api/workspace', async () => ({ desktop: !!desktop }))
+  if (desktop)
+    app.post('/api/packs/open', async () =>
+      root.open((dir, key) => {
+        const result = detail(dir, key)
+        const files = readFiles(dir)
+        for (const [name, bytes] of files) if (name !== meta) asset(name, bytes)
+        return result
+      }),
+    )
   app.get('/api/packs', async () =>
-    readdirSync(root, { withFileTypes: true })
-      .filter((e) => e.isDirectory() && workspaceKey.test(e.name))
-      .map(({ name: key }) => {
-        const { name, id } = layoutFrom(parseJson(read(directory(root, key), meta)))
-        return { key, name, id }
+    root
+      .keys()
+      .flatMap((key) => {
+        try {
+          const path = root.directory(key)
+          const { name, id } = layoutFrom(parseJson(read(path, meta)))
+          return [{ key, name, id, folder: desktop ? basename(path) : undefined }]
+        } catch (error) {
+          if (!desktop) throw error
+          return []
+        }
       })
       .sort((a, b) => a.name.localeCompare(b.name)),
   )
@@ -250,7 +276,7 @@ export function registerPacks(app: FastifyInstance, root: string) {
     const { starter: useStarter, clone, layout, name, author } = record(req.body)
     const files =
       typeof clone === 'string'
-        ? readFiles(directory(root, clone))
+        ? readFiles(root.directory(clone))
         : useStarter
           ? readFiles(starter)
           : new Map<string, Buffer>()
@@ -261,16 +287,16 @@ export function registerPacks(app: FastifyInstance, root: string) {
     }
     if (typeof author === 'string' && author.trim()) theme.author = author.trim()
     files.set(meta, layoutBytes(theme))
-    return create(root, [files])
+    return create(root, [files], typeof clone === 'string' ? 'duplicate' : 'create')
   })
   app.post('/api/packs/validate', async (req) => ({ layout: layoutFrom(record(req.body).layout) }))
   app.post('/api/packs/import', async (req) => {
     const body = record(req.body)
-    return body.zip ? importPack(root, decode(body.zip)) : create(root, folderImport(body.files))
+    return body.zip ? importPack(root, decode(body.zip)) : create(root, folderImport(body.files), 'import')
   })
-  app.get<Params>('/api/packs/:key', async (req) => detail(root, req.params.key))
+  app.get<Params>('/api/packs/:key', async (req) => detail(root.directory(req.params.key), req.params.key))
   app.put<Post>('/api/packs/:key', async (req) => {
-    const dir = directory(root, req.params.key)
+    const dir = root.directory(req.params.key)
     const { revision, layout } = record(req.body)
     if (revision !== undefined && revision !== digest(read(dir, meta)))
       throw new PackError('This theme changed in another window. Reopen the theme to continue.', 409)
@@ -280,8 +306,7 @@ export function registerPacks(app: FastifyInstance, root: string) {
     return { ok: true, revision: digest(bytes) }
   })
   app.delete<Params>('/api/packs/:key', async (req) => {
-    const dir = directory(root, req.params.key)
-    renameSync(dir, join(root, '.deleted-' + req.params.key))
+    root.forget(req.params.key)
     return { ok: true }
   })
   app.get<Params & { Querystring: { path: string } }>('/api/packs/:key/asset', async (req, reply) => {
@@ -290,12 +315,12 @@ export function registerPacks(app: FastifyInstance, root: string) {
     return reply
       .type(contentType(path))
       .header('Content-Security-Policy', "default-src 'none'; sandbox")
-      .send(read(directory(root, req.params.key), path))
+      .send(read(root.directory(req.params.key), path))
   })
   app.post<Post>('/api/packs/:key/asset', async (req) => {
-    directory(root, req.params.key)
+    root.directory(req.params.key)
     const { path, files } = await convert(record(req.body))
-    const dir = directory(root, req.params.key)
+    const dir = root.directory(req.params.key)
     const suffix = files.has(path) ? extname(path) : ''
     let next = path
     for (let i = 2; existsSync(filePath(dir, next)); i++)
@@ -315,7 +340,7 @@ export function registerPacks(app: FastifyInstance, root: string) {
         rmSync(stage, { recursive: true, force: true })
       }
     }
-    return { path: next, assets: detail(root, req.params.key).assets }
+    return { path: next, assets: detail(dir, req.params.key).assets }
   })
   app.post<Post>('/api/packs/:key/clean', async (req) => {
     const { layout, assets } = snapshot(root, req.params.key, req.body?.revision)
@@ -327,7 +352,7 @@ export function registerPacks(app: FastifyInstance, root: string) {
       'thumbnail.jpg',
       ...files.keys(),
     ])
-    const dir = directory(root, req.params.key)
+    const dir = root.directory(req.params.key)
     let deleted = 0,
       freedBytes = 0
     for (const [name, bytes] of assets)
@@ -336,7 +361,7 @@ export function registerPacks(app: FastifyInstance, root: string) {
         deleted++
         freedBytes += bytes.length
       }
-    return { deleted, freedBytes, assets: detail(root, req.params.key).assets }
+    return { deleted, freedBytes, assets: detail(dir, req.params.key).assets }
   })
   app.get<Params & { Querystring: { revision?: string } }>('/api/packs/:key/folder', async (req, reply) => {
     const { layout, assets } = snapshot(root, req.params.key, req.query.revision)
@@ -356,6 +381,8 @@ export function registerPacks(app: FastifyInstance, root: string) {
   })
   app.post('/api/packs/usb', async (req, reply) => {
     const body = record(req.body)
+    if (desktop && body.installer && !body.installerZip)
+      throw new PackError('Choose a Gen5W Launcher USB ZIP.')
     const output = await usbZip(body)
     for (const key of body.keys as string[]) {
       const { layout, assets } = snapshot(root, key, body.active === key ? body.revision : undefined)

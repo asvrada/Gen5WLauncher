@@ -33,7 +33,7 @@ import {
   X,
 } from 'lucide-react'
 import catalog from './presets.ts'
-import { Dialogs } from './Dialogs.tsx'
+import { Dialogs, ThemeActions } from './Dialogs.tsx'
 import { Inspector } from './Inspector.tsx'
 import { pageTarget } from './preview/layout.ts'
 import { Preview } from './preview/index.tsx'
@@ -285,52 +285,54 @@ function App() {
           })
       }}
     >
-      <header className="row top">
-        <div className="brand">
-          <GalleryVerticalEnd />
-          Gen5W <span>Studio</span>
-        </div>
-        <button title="Open theme" onClick={() => s.open('library')}>
-          <FolderOpen />
-          Open
-        </button>
-        <button title="New theme" onClick={() => s.open('new')}>
-          <FilePlus2 />
-          New
-        </button>
-        <button
-          disabled={!s.theme || s.busy}
-          onClick={() =>
-            void s.run(async () => {
-              await s.save()
-              s.notify('Saved locally')
-            })
-          }
-          title="Save locally"
-        >
-          <Save />
-          Save{s.dirty ? ' *' : ''}
-        </button>
-        <button disabled={!s.theme} title="Save as" onClick={() => s.open('saveAs')}>
-          <Copy />
-          <span className="optional">Save as</span>
-        </button>
-        <button title="Undo" disabled={!s.canUndo} onClick={() => s.undo()}>
-          <Undo2 />
-        </button>
-        <button title="Redo" disabled={!s.canRedo} onClick={() => s.undo(true)}>
-          <Redo2 />
-        </button>
-        <div className="grow" />
-        <button onClick={() => s.open('store')}>
-          <Store />
-          Theme Store
-        </button>
-        <button disabled={!s.pack} className="primary" onClick={() => s.open('export')}>
-          <Upload />
-          Export
-        </button>
-      </header>
+      {(!s.desktop || s.theme) && (
+        <header className="row top">
+          <div className="brand">
+            <GalleryVerticalEnd />
+            Gen5W <span>Studio</span>
+          </div>
+          <button title="Open theme" onClick={() => s.open('library')}>
+            <FolderOpen />
+            Open
+          </button>
+          <button title="New theme" onClick={() => s.open('new')}>
+            <FilePlus2 />
+            New
+          </button>
+          <button
+            disabled={!s.theme || s.busy}
+            onClick={() =>
+              void s.run(async () => {
+                await s.save()
+                s.notify('Saved locally')
+              })
+            }
+            title="Save locally"
+          >
+            <Save />
+            Save{s.dirty ? ' *' : ''}
+          </button>
+          <button disabled={!s.theme} title="Save as" onClick={() => s.open('saveAs')}>
+            <Copy />
+            <span className="optional">Save as</span>
+          </button>
+          <button title="Undo" disabled={!s.canUndo} onClick={() => s.undo()}>
+            <Undo2 />
+          </button>
+          <button title="Redo" disabled={!s.canRedo} onClick={() => s.undo(true)}>
+            <Redo2 />
+          </button>
+          <div className="grow" />
+          <button onClick={() => s.open('store')}>
+            <Store />
+            Theme Store
+          </button>
+          <button disabled={!s.pack} className="primary" onClick={() => s.open('export')}>
+            <Upload />
+            Export
+          </button>
+        </header>
+      )}
       {s.busy && <progress />}
       {s.error && !s.dialog && (
         <div className="row" role="alert">
@@ -388,6 +390,19 @@ function App() {
             </aside>
           )}
         </main>
+      ) : s.desktop ? (
+        <section className="welcome">
+          <div className="brand">
+            <GalleryVerticalEnd /> Gen5W <span>Studio</span>
+          </div>
+          <h1>Start a theme</h1>
+          <p>
+            Choose an empty folder for a new theme, or open a folder containing layout.json. Changes save
+            automatically in that folder.
+          </p>
+          <ThemeActions s={s} />
+          {!!s.entries.length && <button onClick={() => s.open('library')}>Browse recent themes</button>}
+        </section>
       ) : (
         <div className="m-auto">
           {s.busy ? 'Loading themes…' : <button onClick={s.start}>Retry loading themes</button>}

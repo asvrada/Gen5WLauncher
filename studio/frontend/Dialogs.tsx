@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Download, FolderOpen, Plus, X, Trash2 } from 'lucide-react'
+import { Download, FolderOpen, Plus, Store as StoreIcon, X, Trash2 } from 'lucide-react'
 import { api, dataURL, download, response, importFiles, type Pack } from './api.ts'
 import { type Studio } from './useStudio.ts'
 import { buildNode, composites, find, layouts, validate } from './tree.ts'
@@ -102,17 +102,18 @@ function NewTheme({ s }: Props) {
           </label>
         </div>
       )}
+      {s.desktop && <p>Choose an empty folder next. Studio saves layout.json and assets there.</p>}
       <button className="primary mt-4">Create theme</button>
     </form>
   )
 }
-function Library({ s }: Props) {
-  const [query, search] = useState('')
-  const recent = localStorage.getItem('recentList')?.split(',') ?? []
-  const [recentOnly, showRecent] = useState(false)
-  function load(files: FileList | null) {
-    if (!files?.length) return
-    const items = Array.from(files)
+export function ThemeActions({ s }: Props) {
+  const zip = useRef<HTMLInputElement>(null)
+  const folders = useRef<HTMLInputElement>(null)
+  function pickFiles(e: React.ChangeEvent<HTMLInputElement>) {
+    if (!e.target.files?.length) return
+    const items = Array.from(e.target.files)
+    e.target.value = ''
     void s.run(async () => {
       await s.save()
       s.activate(await importFiles(items))
@@ -120,41 +121,56 @@ function Library({ s }: Props) {
     })
   }
   return (
-    <>
-      <div className="row wrap">
-        <button className="primary" onClick={() => s.open('new')}>
-          <Plus />
-          New theme
-        </button>
-        <label className="button">
-          <Download />
-          Import ZIP
-          <input
-            hidden
-            type="file"
-            accept=".zip"
-            onChange={(e) => {
-              load(e.target.files)
-              e.target.value = ''
-            }}
-          />
-        </label>
-        <label className="button">
+    <div className="row wrap">
+      <button className="primary" onClick={() => s.open('new')}>
+        <Plus />
+        New theme
+      </button>
+      {s.desktop && (
+        <button
+          onClick={() =>
+            void s.run(async () => {
+              await s.save()
+              s.activate(await api<Pack>('packs/open', {}))
+              await s.refresh()
+            })
+          }
+        >
           <FolderOpen />
           Open folder
-          <input
-            hidden
-            type="file"
-            multiple
-            {...{ webkitdirectory: '' }}
-            onChange={(e) => {
-              load(e.target.files)
-              e.target.value = ''
-            }}
-          />
-        </label>
-      </div>
-      <p>Open a ThemePack ZIP or a folder containing layout.json. Studio saves a local copy.</p>
+        </button>
+      )}
+      <button onClick={() => zip.current?.click()}>
+        <Download />
+        Import ZIP
+      </button>
+      <input hidden ref={zip} type="file" accept=".zip" onChange={pickFiles} />
+      <button onClick={() => folders.current?.click()}>
+        <FolderOpen />
+        {s.desktop ? 'Import folders' : 'Open folder'}
+      </button>
+      <input hidden ref={folders} type="file" multiple {...{ webkitdirectory: '' }} onChange={pickFiles} />
+      {s.desktop && !s.dialog && (
+        <button onClick={() => s.open('store')}>
+          <StoreIcon />
+          Theme Store
+        </button>
+      )}
+    </div>
+  )
+}
+function Library({ s }: Props) {
+  const [query, search] = useState('')
+  const recent = localStorage.getItem('recentList')?.split(',') ?? []
+  const [recentOnly, showRecent] = useState(false)
+  return (
+    <>
+      <ThemeActions s={s} />
+      <p>
+        {s.desktop
+          ? 'Open a folder to edit it in place. For new themes and imports, choose an empty destination folder.'
+          : 'Open a ThemePack ZIP or a folder containing layout.json. Studio saves a local copy.'}
+      </p>
       <div className="row">
         <input placeholder="Filter local themes" value={query} onChange={(e) => search(e.target.value)} />
         <button className={recentOnly ? 'active' : ''} onClick={() => showRecent(!recentOnly)}>
@@ -174,17 +190,24 @@ function Library({ s }: Props) {
                 })
               }
             >
-              {e.name} <small>{e.key === s.pack?.key ? 'Current' : e.id}</small>
+              {e.name}{' '}
+              <small>
+                {e.folder} {e.key === s.pack?.key ? 'Current' : e.id}
+              </small>
             </button>
             <button
               aria-label={'Remove ' + e.name}
-              disabled={e.key === s.pack?.key}
+              disabled={!s.desktop && e.key === s.pack?.key}
               onClick={() => {
-                if (confirm('Remove ' + e.name + ' from your library?'))
-                  void s.run(async () => {
-                    await api('packs/' + e.key, undefined, 'DELETE')
-                    await s.refresh()
-                  })
+                if (
+                  confirm(
+                    'Remove ' +
+                      e.name +
+                      ' from your library?' +
+                      (s.desktop ? ' The folder and files will stay on disk.' : ''),
+                  )
+                )
+                  void s.run(() => s.forget(e.key))
               }}
             >
               <Trash2 />
@@ -214,8 +237,9 @@ function Export({ s }: Props) {
   const preview = previewKey !== undefined
   const keys = preview ? [previewKey] : selected
   const [installer, include] = useState(false)
-  const canExport = keys.length > 0 || installer
   const [custom, set] = useState<File>()
+  const needsZip = s.desktop && installer && !custom
+  const canExport = !needsZip && (keys.length > 0 || installer)
   const picker = (
     window as Window & { showDirectoryPicker?: (o: { mode: string }) => Promise<FileSystemDirectoryHandle> }
   ).showDirectoryPicker
@@ -344,14 +368,16 @@ function Export({ s }: Props) {
       </label>
       {installer && (
         <label>
-          Optional custom installer ZIP
+          {s.desktop ? 'Gen5W Launcher USB ZIP (required)' : 'Optional custom installer ZIP'}
           <input type="file" accept=".zip" onChange={(e) => set(e.target.files?.[0])} />
         </label>
       )}
       <p>
-        {canExport
-          ? 'Extract or write to the USB drive root. Matching files will be replaced.'
-          : 'Select a theme or include the launcher installer to export.'}
+        {needsZip
+          ? 'Choose the launcher installer ZIP to continue.'
+          : canExport
+            ? 'Extract or write to the USB drive root. Matching files will be replaced.'
+            : 'Select a theme or include the launcher installer to export.'}
       </p>
       <div className="row wrap">
         <button disabled={!canExport} onClick={() => usb()}>

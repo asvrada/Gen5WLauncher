@@ -1,5 +1,5 @@
 import type { Theme } from '../shared/model.ts'
-export type Entry = { key: string; name: string; id: string }
+export type Entry = { key: string; name: string; id: string; folder?: string }
 export type Pack = { key: string; layout: Theme; assets: string[]; revision: string }
 export async function response(
   path: string,
@@ -15,6 +15,7 @@ export async function response(
     },
     body: JSON.stringify(body),
   })
+  if (r.status === 204) throw new DOMException('Folder selection cancelled', 'AbortError')
   if (!r.ok) {
     const data = await r.json().catch(() => null)
     throw Error(data?.error || data?.message || r.statusText)
