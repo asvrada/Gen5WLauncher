@@ -1,0 +1,199 @@
+// Run after the desktop build with node --import tsx tests/desktop/smoke.ts [ThemePack.zip ...]
+// Set STUDIO_EXECUTABLE to test an unpacked build and STUDIO_EVIDENCE to keep screenshots and exports.
+import assert from 'node:assert/strict'
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, join, relative, resolve } from 'node:path'
+import { expect as check } from '@playwright/test'
+import { _electron, type ElectronApplication } from 'playwright'
+import sharp from 'sharp'
+import pkg from '../../package.json' with { type: 'json' }
+import { archive, digest, junk, parseJson, unzip, type Files } from '../../studio/backend/packs-archive.ts'
+import { layoutFrom, referenced, slug } from '../../studio/backend/packs-layout.ts'
+
+const expect = check.configure({ timeout: 20000 })
+const temp = mkdtempSync(join(tmpdir(), 'studio-desktop-'))
+const evidence = process.env.STUDIO_EVIDENCE
+const executablePath = process.env.STUDIO_EXECUTABLE
+
+function folder(name: string) {
+  const dir = join(temp, name)
+  mkdirSync(dir)
+  return dir
+}
+function bundledZip() {
+  const root = resolve('android/app/assets/packs/default')
+  const files: Files = new Map()
+  for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
+    const file = join(entry.parentPath, entry.name)
+    const path = relative(root, file).replaceAll('\\', '/')
+    if (entry.isFile() && !junk(path)) files.set(path, readFileSync(file))
+  }
+  const zip = join(temp, 'default.zip')
+  writeFileSync(zip, archive(files))
+  return zip
+}
+async function verifyExport(path: string, original: Files) {
+  const { layout, files } = referenced(layoutFrom(parseJson(original.get('layout.json')!)), original)
+  const output = await unzip(readFileSync(path))
+  const actual = JSON.parse(output.get('layout.json')!.toString())
+  assert.ok(Number.isFinite(Date.parse(actual.updatedAt)))
+  assert.deepEqual(actual, {
+    ...layout,
+    id: slug(layout.id),
+    createdAt: layout.createdAt || actual.updatedAt,
+    updatedAt: actual.updatedAt,
+    minAppVersion: layout.minAppVersion || '0.4.0',
+    compatibleVersions: layout.compatibleVersions?.length
+      ? layout.compatibleVersions
+      : [actual.minAppVersion + '+'],
+  })
+  assert.deepEqual(
+    [...output.keys()].sort(),
+    ['layout.json', 'manifest.json', 'thumbnail.png', ...files.keys()].sort(),
+  )
+  for (const [name, bytes] of files) assert.equal(digest(output.get(name)!), digest(bytes), name)
+  const manifest = JSON.parse(output.get('manifest.json')!.toString())
+  assert.equal(manifest.theme.studioVersion, pkg.version)
+  assert.equal(manifest.theme.name, layout.name)
+  output.delete('manifest.json')
+  assert.deepEqual(
+    manifest.files,
+    [...output].map(([path, data]) => ({ path, size: data.length, sha256: digest(data) })),
+  )
+  const image = sharp(output.get('thumbnail.png')!)
+  const { width, height, format } = await image.metadata()
+  assert.deepEqual([width, height, format], [960, 360, 'png'])
+  assert.ok(
+    (await image.stats()).channels.some((c) => c.max > c.min),
+    'Blank preview',
+  )
+  console.log(layout.name, 'passed,', files.size, 'referenced assets matched')
+}
+
+async function smoke(app: ElectronApplication) {
+  const page = await app.firstWindow({ timeout: 30000 })
+  page.setDefaultTimeout(20000)
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const dialog = page.getByRole('dialog')
+  const canvas = page.locator('canvas[data-preview]')
+  async function preview(name: string) {
+    await expect(dialog).toBeHidden()
+    await expect(page.locator('progress')).toHaveCount(0)
+    await expect(canvas).toBeVisible()
+    await expect(canvas).toHaveAttribute('aria-label', 'Theme preview, ' + name)
+    await expect(canvas).toHaveAttribute('data-loading', 'false')
+    await expect(page.getByRole('alert')).toBeHidden()
+  }
+  const choose = (path: string | null) =>
+    app.evaluateHandle(({ dialog }, path) => {
+      const state = { calls: 0 }
+      dialog.showOpenDialog = async () => {
+        state.calls++
+        return { canceled: path === null, filePaths: path ? [path] : [] }
+      }
+      return state
+    }, path)
+  const screenshot = async (name: string) => {
+    if (evidence) await page.screenshot({ path: join(evidence, name + '.png') })
+  }
+  const original = folder('First theme')
+  const copy = folder('Copy')
+  const occupied = folder('Occupied')
+  const layout = (dir: string) => JSON.parse(readFileSync(join(dir, 'layout.json'), 'utf8'))
+  writeFileSync(join(occupied, 'keep.txt'), 'existing data')
+
+  await expect(button('Open folder')).toBeVisible()
+  await expect(page).toHaveURL(/^studio:\/\/app\//)
+  assert.ok(await page.evaluate(() => window.isSecureContext))
+  await screenshot('welcome')
+  const cancellation = await choose(null)
+  await button('Open folder').click()
+  await expect.poll(async () => (await cancellation.jsonValue()).calls).toBe(1)
+  await expect(page.locator('progress')).toHaveCount(0)
+  await expect(page.getByRole('alert')).toBeHidden()
+  await expect(canvas).toHaveCount(0)
+
+  await button('New theme').click()
+  await page.getByLabel('Theme name').fill('Morning')
+  await choose(occupied)
+  await button('Create theme').click()
+  await expect(page.getByRole('alert')).toContainText(/empty/i)
+  assert.deepEqual(readdirSync(occupied), ['keep.txt'])
+  assert.equal(readFileSync(join(occupied, 'keep.txt'), 'utf8'), 'existing data')
+  await choose(original)
+  await button('Create theme').click()
+  await preview('Morning')
+  assert.equal(layout(original).name, 'Morning')
+  await button('Theme').click()
+  await page.getByLabel('Name', { exact: true }).fill('Midnight')
+  await expect.poll(() => layout(original).name).toBe('Midnight')
+  await page.getByTitle('Save as', { exact: true }).click()
+  await page.getByLabel('Theme name').fill('Sunrise')
+  await choose(copy)
+  await button('Create theme').click()
+  await preview('Sunrise')
+  assert.equal(layout(copy).name, 'Sunrise')
+  assert.deepEqual(layout(copy).root, layout(original).root)
+  assert.deepEqual(readFileSync(join(copy, 'icons/car.svg')), readFileSync(join(original, 'icons/car.svg')))
+  await button('Open').click()
+  await choose(original)
+  await button('Open folder').click()
+  await preview('Midnight')
+  console.log('Passed cancellation, occupied folder, creation, autosave, Save as and reopen')
+
+  for (const [i, zip] of [bundledZip(), ...process.argv.slice(2)].entries()) {
+    const source = await unzip(readFileSync(zip))
+    const name = layoutFrom(parseJson(source.get('layout.json')!)).name
+    const id = i + '-' + basename(zip, '.zip')
+    const destination = folder('import-' + i)
+    await button('Open').click()
+    await choose(destination)
+    await page.locator('input[accept=".zip"]').setInputFiles(zip)
+    await preview(name)
+    assert.equal(layout(destination).name, name)
+    await screenshot(id)
+    const output = join(temp, id + '.zip')
+    const download = await app.evaluateHandle(({ dialog, BrowserWindow }, filePath) => {
+      dialog.showSaveDialogSync = () => filePath
+      const status = { state: 'pending' }
+      BrowserWindow.getAllWindows()[0].webContents.session.once('will-download', (_event, item) => {
+        item.once('done', (_event, state) => {
+          status.state = state
+        })
+      })
+      return status
+    }, output)
+    await button('Export').click()
+    await button('ThemePack ZIP').click()
+    await expect(dialog).toBeHidden()
+    await expect.poll(async () => (await download.jsonValue()).state).toBe('completed')
+    if (evidence) copyFileSync(output, join(evidence, basename(output)))
+    await verifyExport(output, source)
+  }
+  assert.deepEqual(errors, [])
+}
+
+let app: ElectronApplication | undefined
+try {
+  if (evidence) mkdirSync(evidence, { recursive: true })
+  app = await _electron.launch({
+    executablePath,
+    chromiumSandbox: !(process.platform === 'linux' && process.env.CI === 'true'),
+    args: [...(executablePath ? [] : ['.']), '--user-data-dir=' + folder('profile')],
+  })
+  await smoke(app)
+} finally {
+  await app?.close()
+  rmSync(temp, { force: true, recursive: true, maxRetries: 3 })
+}

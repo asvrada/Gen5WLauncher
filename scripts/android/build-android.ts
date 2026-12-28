@@ -14,7 +14,6 @@ import {
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { unzipSync, zipSync } from 'fflate'
 import { SaxesParser } from 'saxes'
-import { studioPackage } from '../studio/distribution.ts'
 import { launcherSigning, verifyPublisher, type Signing } from './signing.ts'
 import { launcherVersion } from '../version.ts'
 import { installerName, launcherArchives, packageName, shellScript, sourceText } from './android-package.ts'
@@ -331,10 +330,8 @@ try {
     if (inputs) {
       const { signing, framework } = inputs
       const { inner, usb } = buildLauncher(version, work, signing, framework)
-      const studio = target === 'launcher' ? undefined : studioPackage(version, usb)
       emit(packageName(version), inner, signing.output)
       emit(installerName(version), usb, signing.output)
-      if (studio) emit(studio.name, studio.data, signing.output)
     }
   } else throw new Error('Expected launcher, package, release, host, map or sensor')
 } finally {

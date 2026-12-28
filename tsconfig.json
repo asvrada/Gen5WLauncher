@@ -10,7 +10,9 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "skipLibCheck": true,
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
   "include": [
     "*.config.ts",
@@ -19,6 +21,7 @@
     "studio/backend/**/*.ts",
     "studio/shared/**/*.ts",
     "studio/frontend/**/*.ts",
-    "studio/frontend/**/*.tsx"
+    "studio/frontend/**/*.tsx",
+    "studio/desktop/**/*.ts"
   ]
 }
