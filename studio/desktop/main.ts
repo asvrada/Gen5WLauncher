@@ -32,15 +32,21 @@ async function registerStudio(win: BrowserWindow, profile: Electron.Session) {
     })
     return result.canceled ? undefined : result.filePaths[0]
   }
-  const { createStudio } = await import('../backend/app.ts')
-  const studio = createStudio(join(app.getPath('userData'), 'library'), {
+  let preview
+  if (import.meta.env.MODE === 'android-preview') {
+    const { startPreview } = await import('../../scripts/android/preview.ts')
+    preview = await startPreview()
+  }
+  const desktop: DesktopOptions = {
     starter: join(root, 'android/app/assets/packs/default'),
     chooseFolder,
     async openFolder(path) {
       const error = await shell.openPath(path)
       if (error) throw new Error(error)
     },
-  })
+  }
+  const { createStudio } = await import('../backend/app.ts')
+  const studio = createStudio(join(app.getPath('userData'), 'library'), desktop, preview)
   const html = readFileSync(join(root, 'studio/dist/index.html'), 'utf8')
   const hashes = Array.from(
     html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi),
@@ -178,6 +184,10 @@ if (cli !== -1) {
     .whenReady()
     .then(start)
     .catch((error) => {
+      if (import.meta.env.MODE === 'android-preview') {
+        console.error('Android preview:', String(error))
+        return app.exit(1)
+      }
       dialog.showErrorBox('Cannot open Gen5W Studio', String(error))
       app.quit()
     })

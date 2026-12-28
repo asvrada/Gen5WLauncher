@@ -5,6 +5,7 @@ import { delimiter, join, resolve } from 'node:path'
 export const sdk = resolve(
   process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || '.build-tools/android-sdk',
 )
+export const adb = join(sdk, 'platform-tools', process.platform === 'win32' ? 'adb.exe' : 'adb')
 const java = (tool: string) => (process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', tool) : tool)
 function latest(group: string, file: string) {
   const dir = join(sdk, group)

@@ -131,6 +131,8 @@ npm start
 
 `npm start` builds Studio and opens the Electron window. After editing the source, quit Studio and run `npm start` again. Hot reload is unavailable. To build without launching the app, run `npm run build`.
 
+To [mirror edits to an Android emulator](docs/android-preview.md) with the launcher’s Java renderer, quit Studio and run `npm run preview:android`. This optional mode needs a JDK and Android SDK. It works without OEM files.
+
 #### Build a portable app
 
 ```sh
@@ -174,6 +176,7 @@ For Android builds, set `JAVA_HOME` to JDK 17 and `ANDROID_HOME` to an Android S
 
 ## Repository Layout
 - [`android/app/`](android/app/) — Android 4.4.2 (`minSdkVersion 19`) launcher APK source, manifest, Theme Store client, SVG renderer, and default ThemePack
+- [`android/preview/`](android/preview/) — Emulator-only activity for live Studio previews
 - [`android/service/java/`](android/service/java/) — Root Dalvik service (`HomeSwitcher`, failsafe layers, direct OEM Binder bridge, APK sync)
 - [`android/shared/java/`](android/shared/java/) — Shared vehicle telemetry key/temperature normalization utilities
 - [`android/nemesis/`](android/nemesis/) — Standalone NEMESIS `1.1` package descriptor (`NEMESIS.data.in`) and KitKat lifecycle scripts (`preinstall.sh`, `postinstall.sh`, `preuninstall.sh`, `home-switcher.sh`)
