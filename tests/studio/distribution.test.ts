@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, execSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -15,7 +15,8 @@ test('the standalone Studio ZIP loads its own server and starter theme', (t) => 
   const files = unzipSync(studioArchive(Buffer.from('editor'), usb))
   const pkg = JSON.parse(strFromU8(files['package.json']))
   assert.equal(pkg.scripts.start, 'node --import tsx server/start.ts')
-  assert.deepEqual(Object.keys(pkg.scripts), ['start'])
+  assert.equal(pkg.scripts.studio, 'node --import tsx server/cli.ts')
+  assert.deepEqual(Object.keys(pkg.scripts), ['start', 'studio'])
   assert.ok(files['server/start.ts'])
   assert.ok(!Object.keys(files).some((path) => path.startsWith('scripts/')))
   assert.ok(files['src/model.ts'])
@@ -41,6 +42,8 @@ test('the standalone Studio ZIP loads its own server and starter theme', (t) => 
     process.stdout.write(response.rawPayload)
     await app.close()
   `
+  const help = execSync('npm run --silent studio -- help', { cwd: dir, encoding: 'utf8' })
+  assert.ok(JSON.parse(help).commands.includes('layers KEY'))
   const exported = execFileSync(
     process.execPath,
     ['--import', 'tsx', '--input-type=module', '-e', smokeTest],

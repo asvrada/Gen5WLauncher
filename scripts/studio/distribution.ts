@@ -54,7 +54,7 @@ export function studioArchive(html: Buffer, installer: Uint8Array) {
   files['studio/dist/index.html'] = html
   files.LICENSE = readFileSync('LICENSE')
   for (const file of ['README.md', 'studio/shared/model.ts']) files[distributionText(file)] = textFile(file)
-  const scripts = { start: distributionText(pkg.scripts.start) }
+  const scripts = { start: distributionText(pkg.scripts.start), studio: distributionText(pkg.scripts.studio) }
   files['package.json'] = Buffer.from(JSON.stringify({ ...pkg, scripts }, null, 2))
   files['dist/' + installerName(pkg.version)] = installer
   return zipSync(files)

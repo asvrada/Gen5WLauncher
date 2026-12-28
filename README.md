@@ -41,6 +41,41 @@ Open [http://127.0.0.1:8471](http://127.0.0.1:8471) in your browser. Keep the te
 
 ![Gen5W Studio visual theme designer](docs/images/gen5w-studio.png)
 
+### Edit a theme with an AI agent
+
+Keep Studio running with `npm start`. In a second terminal, run the CLI from the folder that contains `package.json`. It uses the same local theme library as the editor. Save pending browser edits first. Reload the tab after the agent finishes.
+
+```sh
+npm run --silent studio -- help
+npm run --silent studio -- list
+npm run --silent studio -- create "Night Drive"
+```
+
+Use `list` to find an existing theme. Use `create` to make a copy of the starter theme, or `import my-theme.zip` to load a single ThemePack ZIP. Replace `KEY` with the returned workspace key. This example reads the starter's navigation label.
+
+```sh
+npm run --silent studio -- layers KEY
+npm run --silent studio -- get KEY --layer rail_nav_lbl
+```
+
+Replace `KEY` and `REVISION` below with the `key` and the top-level `revision` string from that read. The number in `layout.revision` is the release revision.
+
+```sh
+echo '{"title":"Maps","style":{"textColor":"#FF11EE99"}}' | npm run --silent studio -- patch KEY REVISION --layer rail_nav_lbl
+npm run --silent studio -- get KEY --layer rail_nav_lbl
+npm run --silent studio -- usb KEY night-drive.zip
+```
+
+Omit `--layer` to read or patch the whole layout. For example, send `{"tokens":{"speedUnit":"mph"}}` to change the speed unit. Patches merge nested objects and replace arrays in full, including `children`. Use `null` to remove an optional property. Studio restores defaults for fields that require them.
+
+Studio validates each save. A successful patch returns the new revision. If you get status `409`, read the latest theme and check your changes against it before retrying.
+
+To add an image, SVG, or font, run `npm run --silent studio -- asset KEY FILE`. Use the returned `path` in a patch. Only referenced assets go into the USB export.
+
+Run `npm run --silent studio -- validate KEY` to check the saved layout. To check a proposed layout without saving it, pipe the complete `layout.json` into `npm run --silent studio -- validate`. Studio preserves extension fields, so check field names against **AI context** in the editor.
+
+Use `--silent` to get JSON on stdout. Errors go to stderr as JSON and set a nonzero exit code. The USB command writes a new theme-only archive. Extract it at the root of a USB drive for **Installed & USB**.
+
 ---
 
 ## Key Features
