@@ -32,10 +32,10 @@ import {
   type Files,
 } from './packs-archive.ts'
 import { blank, layoutBytes, layoutFrom, referenced, release, slug } from './packs-layout.ts'
+import { workspaceKey } from '../shared/model.ts'
 import { convert } from './packs-media.ts'
 
 const starter = resolve('android/app/assets/packs/default')
-const workspaceKey = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
 const meta = 'layout.json'
 function directory(root: string, key: string) {
   if (typeof key !== 'string' || !workspaceKey.test(key)) throw new PackError('Invalid theme key.')

@@ -12,6 +12,7 @@
     "build": "npm run version:check && vite build",
     "prestart": "npm run build",
     "start": "node --import tsx studio/backend/start.ts",
+    "studio": "node --import tsx studio/backend/cli.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*/*.test.ts",
     "test:browser": "npm run build && playwright test",
