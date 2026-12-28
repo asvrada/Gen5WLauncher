@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import metadata from '../../package.json' with { type: 'json' }
 
 import {
   existsSync,
@@ -73,6 +72,7 @@ function names(dir: string, prefix = ''): string[] {
     const name = prefix + entry.name
     if (entry.isDirectory()) {
       if (!prefix && !/^(img|media|anim|icons|fonts)$/i.test(name)) return []
+      if (existsSync(join(dir, name, meta))) return []
       return names(dir, safePath(name) + '/')
     }
     if (!entry.isFile()) throw new PackError('Unexpected non-file: ' + name)
@@ -106,15 +106,22 @@ function checkWorkspaceSize(dir: string, updates: Files) {
   }
   checkSize(pending)
 }
-function detail(dir: string, key: string) {
+function missingIcons(paths: Iterable<string>, starter: string) {
+  const known = new Set(Array.from(paths, (name) => name.toLowerCase()))
+  return names(starter, 'icons/').filter((name) => !known.has(name.toLowerCase()))
+}
+function includeIcons(files: Files, starter: string) {
+  for (const name of missingIcons(files.keys(), starter)) files.set(name, read(starter, name))
+}
+function detail(dir: string, key: string, starter?: string) {
+  const paths = names(dir)
+  if (starter) paths.push(...missingIcons(paths, starter))
   const data = read(dir, meta)
   return {
     key,
     layout: layoutFrom(parseJson(data)),
     revision: digest(data),
-    assets: names(dir)
-      .filter((k) => k !== meta)
-      .sort(),
+    assets: paths.filter((k) => k !== meta).sort(),
   }
 }
 function snapshot(root: Workspace, key: string, expected?: unknown) {
@@ -123,6 +130,7 @@ function snapshot(root: Workspace, key: string, expected?: unknown) {
   if (!data) throw new PackError('Missing layout.json in theme.')
   if (expected !== undefined && expected !== digest(data))
     throw new PackError('The theme has changed. Reopen it before continuing.', 409)
+  includeIcons(files, root.starter)
   return { layout: layoutFrom(parseJson(data)), assets: files }
 }
 
@@ -137,9 +145,7 @@ function prepare(files: Files, starter: string) {
     files.delete('manifest.json')
   }
   for (const [name, bytes] of files) if (name !== meta) files.set(name, asset(name, bytes))
-  const known = new Set([...files.keys()].map((name) => name.toLowerCase()))
-  for (const name of names(starter, 'icons/'))
-    if (!known.has(name.toLowerCase())) files.set(name, read(starter, name))
+  includeIcons(files, starter)
   checkSize(files)
   return { name: layout.name, files }
 }
@@ -195,17 +201,6 @@ export async function buildPack(
   const { manifest, files } = release(layout, assets, thumbnail)
   return { zip: archive(files), manifest, thumbnail }
 }
-function installerFile() {
-  if (process.env.GEN5W_INSTALLER) return readFileSync(process.env.GEN5W_INSTALLER)
-  const name = `gen5w-launcher-${metadata.version}-nemesis.zip`
-  const development = join('dist', 'development', name)
-  const file = existsSync(development) ? development : join('dist', name)
-  if (!existsSync(file))
-    throw new PackError(
-      'Choose a Gen5W Launcher USB ZIP or run npm run build:android in the source checkout.',
-    )
-  return readFileSync(file)
-}
 async function usbZip(body: Record<string, unknown>) {
   const { keys, installer, installerZip, preview } = body
   if (!Array.isArray(keys) || keys.length > 64 || (!keys.length && !installer && !installerZip))
@@ -213,7 +208,8 @@ async function usbZip(body: Record<string, unknown>) {
   if (preview && keys.length !== 1) throw new PackError('Preview export requires a single theme.')
   const output: Files = new Map()
   if (installer || installerZip) {
-    const files = await unzip(installerZip ? decode(installerZip) : installerFile())
+    if (!installerZip) throw new PackError('Choose a Gen5W Launcher USB ZIP.')
+    const files = await unzip(decode(installerZip))
     const config = files.get('NEMESIS.data')?.toString() ?? ''
     const path = config.match(/^path\s*=\s*(.+)$/m)?.[1].trim()
     const pkg = path && files.get(path)
@@ -251,7 +247,7 @@ export function registerPacks(app: FastifyInstance, source: string | Workspace) 
   if (desktop)
     app.post('/api/packs/open', async () =>
       root.open((dir, key) => {
-        const result = detail(dir, key)
+        const result = detail(dir, key, starter)
         const files = readFiles(dir)
         for (const [name, bytes] of files) if (name !== meta) asset(name, bytes)
         return result
@@ -290,11 +286,19 @@ export function registerPacks(app: FastifyInstance, source: string | Workspace) 
     return create(root, [files], typeof clone === 'string' ? 'duplicate' : 'create')
   })
   app.post('/api/packs/validate', async (req) => ({ layout: layoutFrom(record(req.body).layout) }))
+  app.addContentTypeParser(
+    'application/zip',
+    { parseAs: 'buffer', bodyLimit: maxTotal },
+    (_req, body, done) => done(null, body),
+  )
   app.post('/api/packs/import', async (req) => {
+    if (Buffer.isBuffer(req.body)) return importPack(root, req.body)
     const body = record(req.body)
     return body.zip ? importPack(root, decode(body.zip)) : create(root, folderImport(body.files), 'import')
   })
-  app.get<Params>('/api/packs/:key', async (req) => detail(root.directory(req.params.key), req.params.key))
+  app.get<Params>('/api/packs/:key', async (req) =>
+    detail(root.directory(req.params.key), req.params.key, starter),
+  )
   app.put<Post>('/api/packs/:key', async (req) => {
     const dir = root.directory(req.params.key)
     const { revision, layout } = record(req.body)
@@ -312,10 +316,13 @@ export function registerPacks(app: FastifyInstance, source: string | Workspace) 
   app.get<Params & { Querystring: { path: string } }>('/api/packs/:key/asset', async (req, reply) => {
     const path = req.query.path
     if (typeof path !== 'string') throw new PackError('Asset path required.')
+    const dir = root.directory(req.params.key)
+    const builtin =
+      path.startsWith('icons/') && !existsSync(filePath(dir, path)) && names(starter, 'icons/').includes(path)
     return reply
       .type(contentType(path))
       .header('Content-Security-Policy', "default-src 'none'; sandbox")
-      .send(read(root.directory(req.params.key), path))
+      .send(read(builtin ? starter : dir, path))
   })
   app.post<Post>('/api/packs/:key/asset', async (req) => {
     root.directory(req.params.key)
@@ -340,7 +347,7 @@ export function registerPacks(app: FastifyInstance, source: string | Workspace) 
         rmSync(stage, { recursive: true, force: true })
       }
     }
-    return { path: next, assets: detail(dir, req.params.key).assets }
+    return { path: next, assets: detail(dir, req.params.key, starter).assets }
   })
   app.post<Post>('/api/packs/:key/clean', async (req) => {
     const { layout, assets } = snapshot(root, req.params.key, req.body?.revision)
@@ -361,7 +368,7 @@ export function registerPacks(app: FastifyInstance, source: string | Workspace) 
         deleted++
         freedBytes += bytes.length
       }
-    return { deleted, freedBytes, assets: detail(dir, req.params.key).assets }
+    return { deleted, freedBytes, assets: detail(dir, req.params.key, starter).assets }
   })
   app.get<Params & { Querystring: { revision?: string } }>('/api/packs/:key/folder', async (req, reply) => {
     const { layout, assets } = snapshot(root, req.params.key, req.query.revision)
@@ -381,8 +388,6 @@ export function registerPacks(app: FastifyInstance, source: string | Workspace) 
   })
   app.post('/api/packs/usb', async (req, reply) => {
     const body = record(req.body)
-    if (desktop && body.installer && !body.installerZip)
-      throw new PackError('Choose a Gen5W Launcher USB ZIP.')
     const output = await usbZip(body)
     for (const key of body.keys as string[]) {
       const { layout, assets } = snapshot(root, key, body.active === key ? body.revision : undefined)

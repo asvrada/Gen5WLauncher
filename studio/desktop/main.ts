@@ -89,7 +89,7 @@ function registerStudio(win: BrowserWindow, profile: Electron.Session) {
 }
 
 async function start() {
-  const profile = session.fromPartition('studio', { cache: false })
+  const profile = session.fromPartition('persist:studio', { cache: false })
   profile.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
   profile.setPermissionCheckHandler(() => false)
   const win = new BrowserWindow({

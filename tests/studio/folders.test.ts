@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { zipSync } from 'fflate'
+import { zipSync, unzipSync } from 'fflate'
 import { createStudio, type DesktopOptions } from '../../studio/backend/app.ts'
 import { blank } from '../../studio/backend/packs-layout.ts'
 
@@ -140,4 +140,39 @@ test('a registry write failure rolls back only the new files and leaves the chos
   assert.equal((await post('packs', { name: 'Rollback' })).statusCode, 400)
   assert.deepEqual(readdirSync(dir), [])
   assert.deepEqual(readdirSync(state), ['folders.json'])
+})
+
+test('opening a minimal theme supplies bundled icons without writing them into the folder', async (t) => {
+  const { folder, app, post, choices, options } = fixture(t)
+  const path = folder('Minimal')
+  const theme = blank()
+  writeFileSync(join(path, 'layout.json'), JSON.stringify(theme))
+  choices.push(path)
+  const { key, assets } = (await post('packs/open')).json()
+  assert.ok(assets.includes('icons/apps.svg'))
+  const icon = readFileSync(join(options.starter, 'icons/apps.svg'))
+  assert.deepEqual((await app.inject('/api/packs/' + key + '/asset?path=icons/apps.svg')).rawPayload, icon)
+  theme.root.children = [{ id: 'tile', type: 'tile', icon: 'icons/apps.svg' }]
+  const update = await app.inject({ method: 'PUT', url: '/api/packs/' + key, payload: { layout: theme } })
+  assert.equal(update.statusCode, 200)
+  const response = await post('packs/usb', { keys: [key], preview: true })
+  assert.deepEqual(Buffer.from(unzipSync(response.rawPayload)['Gen5WLauncher/pack/icons/apps.svg']), icon)
+  assert.deepEqual(readdirSync(path), ['layout.json'])
+})
+
+test('workspace export and cleanup leave nested theme folders alone', async (t) => {
+  const { folder, app, post, choices } = fixture(t)
+  const parent = folder('Parent')
+  choices.push(parent)
+  const { key } = (await post('packs')).json()
+  const child = join(parent, 'img', 'backup')
+  mkdirSync(child, { recursive: true })
+  choices.push(child)
+  assert.equal((await post('packs', { starter: true })).statusCode, 200)
+  const car = join(child, 'icons/car.svg')
+  const original = readFileSync(car)
+  const workspace = await app.inject('/api/packs/' + key + '/folder')
+  assert.ok(!Object.keys(unzipSync(workspace.rawPayload)).some((path) => path.startsWith('img/backup/')))
+  assert.equal((await post('packs/' + key + '/clean')).statusCode, 200)
+  assert.deepEqual(readFileSync(car), original)
 })

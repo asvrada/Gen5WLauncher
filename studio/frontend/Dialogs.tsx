@@ -238,7 +238,7 @@ function Export({ s }: Props) {
   const keys = preview ? [previewKey] : selected
   const [installer, include] = useState(false)
   const [custom, set] = useState<File>()
-  const needsZip = s.desktop && installer && !custom
+  const needsZip = installer && !custom
   const canExport = !needsZip && (keys.length > 0 || installer)
   const picker = (
     window as Window & { showDirectoryPicker?: (o: { mode: string }) => Promise<FileSystemDirectoryHandle> }
@@ -368,7 +368,7 @@ function Export({ s }: Props) {
       </label>
       {installer && (
         <label>
-          {s.desktop ? 'Gen5W Launcher USB ZIP (required)' : 'Optional custom installer ZIP'}
+          Gen5W Launcher USB ZIP (required)
           <input type="file" accept=".zip" onChange={(e) => set(e.target.files?.[0])} />
         </label>
       )}

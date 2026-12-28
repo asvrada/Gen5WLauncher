@@ -184,15 +184,58 @@ async function smoke(app: ElectronApplication) {
   assert.deepEqual(errors, [])
 }
 
+const profile = folder('profile')
+const launch = () =>
+  _electron.launch({
+    executablePath,
+    chromiumSandbox: !(process.platform === 'linux' && process.env.CI === 'true'),
+    args: [...(executablePath ? [] : ['.']), '--user-data-dir=' + profile],
+  })
+
+async function storeDownload(app: ElectronApplication) {
+  const page = await app.firstWindow()
+  await page.getByRole('button', { name: 'Theme Store', exact: true }).click()
+  await page.getByRole('button', { name: 'Download and edit' }).click()
+  await expect(page.locator('canvas[data-preview]')).toHaveAttribute(
+    'aria-label',
+    'Theme preview, Store sample',
+  )
+  assert.equal(
+    JSON.parse(readFileSync(join(temp, 'Store theme', 'layout.json'), 'utf8')).name,
+    'Store sample',
+  )
+}
+
 let app: ElectronApplication | undefined
 try {
   if (evidence) mkdirSync(evidence, { recursive: true })
-  app = await _electron.launch({
-    executablePath,
-    chromiumSandbox: !(process.platform === 'linux' && process.env.CI === 'true'),
-    args: [...(executablePath ? [] : ['.']), '--user-data-dir=' + folder('profile')],
-  })
+  app = await launch()
   await smoke(app)
+  if (!process.argv[2]) {
+    const destination = folder('Store theme')
+    const theme = { name: 'Store sample', id: 'sample', downloadUrl: '/downloads/sample.zip' }
+    const layout = { ...JSON.parse(readFileSync(join(temp, 'First theme', 'layout.json'), 'utf8')), ...theme }
+    const zip = archive(new Map([['layout.json', Buffer.from(JSON.stringify(layout))]]))
+    await app.evaluate(
+      ({ dialog }, { destination, theme, zip }) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [destination] })
+        globalThis.fetch = async (input) =>
+          String(input).endsWith(theme.downloadUrl)
+            ? new Response(Uint8Array.from(Buffer.from(zip, 'base64')))
+            : Response.json({ themes: [theme] })
+      },
+      { destination, theme, zip: zip.toString('base64') },
+    )
+    await storeDownload(app)
+    await app.close()
+    app = await launch()
+    const page = await app.firstWindow()
+    await expect(page.locator('canvas[data-preview]')).toHaveAttribute(
+      'aria-label',
+      'Theme preview, Store sample',
+    )
+    console.log('Passed store download and reopening the most recent theme')
+  }
 } finally {
   await app?.close()
   rmSync(temp, { force: true, recursive: true, maxRetries: 3 })

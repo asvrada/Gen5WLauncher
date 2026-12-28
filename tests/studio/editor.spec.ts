@@ -274,6 +274,12 @@ test('USB export keeps theme selections separate from the single preview folder'
   await dialog.getByLabel('Harbor').uncheck()
   await expect(download).toBeDisabled()
   await dialog.getByLabel('Include NEMESIS launcher installer').check()
+  await expect(download).toBeDisabled()
+  await dialog.getByLabel('Gen5W Launcher USB ZIP').setInputFiles({
+    name: 'installer.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.alloc(0),
+  })
   await expect(download).toBeEnabled()
   await dialog.getByLabel('Include NEMESIS launcher installer').uncheck()
   await dialog.getByLabel('Harbor').check()

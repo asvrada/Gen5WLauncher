@@ -88,7 +88,8 @@ export function useStudio() {
       const mode = await api<{ desktop: boolean }>('workspace')
       setDesktop(mode.desktop)
       const items = await refresh()
-      const recent = items.find((e) => e.key === localStorage.getItem('recent')) ?? items[0]
+      const recent =
+        items.find((e) => e.key === localStorage.getItem('recent')) ?? (mode.desktop ? undefined : items[0])
       if (recent) await load(recent.key)
       else if (!mode.desktop) {
         activate(await api<Pack>('packs', { starter: true }))
