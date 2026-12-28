@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { Download, FolderOpen, Plus, X, Trash2 } from 'lucide-react'
+import {
+  Car,
+  Download,
+  FolderOpen,
+  GalleryVerticalEnd,
+  Plus,
+  Store as StoreIcon,
+  X,
+  Trash2,
+} from 'lucide-react'
 import { api, dataURL, download, response, importFiles, type Pack } from './api.ts'
 import { type Studio } from './useStudio.ts'
 import { buildNode, composites, find, layouts, validate } from './tree.ts'
@@ -102,96 +111,195 @@ function NewTheme({ s }: Props) {
           </label>
         </div>
       )}
+      {s.desktop && <p>Choose an empty folder next. Studio saves layout.json and assets there.</p>}
       <button className="primary mt-4">Create theme</button>
     </form>
+  )
+}
+function CloseButton({ s }: Props) {
+  return (
+    <button disabled={s.busy} aria-label="Close" onClick={() => s.open(undefined)}>
+      <X />
+    </button>
+  )
+}
+export function Welcome({ s }: Props) {
+  return (
+    <>
+      <div className="row">
+        <div className="brand">
+          <GalleryVerticalEnd /> Gen5W <span>Studio</span>
+        </div>
+        <button className="ml-auto" disabled={s.busy} onClick={() => s.open('store')}>
+          <StoreIcon />
+          Theme Store
+        </button>
+        {s.dialog === 'welcome' && <CloseButton s={s} />}
+      </div>
+      <h1>{titles.welcome}</h1>
+      <p>Studio saves changes automatically in the folder you choose.</p>
+      <fieldset disabled={s.busy}>
+        <ThemeActions s={s} />
+        {!!s.entries.length && <Library s={s} />}
+      </fieldset>
+    </>
+  )
+}
+function ThemeActions({ s }: Props) {
+  const zip = useRef<HTMLInputElement>(null)
+  const folders = useRef<HTMLInputElement>(null)
+  function pickFiles(e: React.ChangeEvent<HTMLInputElement>) {
+    if (!e.target.files?.length) return
+    const items = Array.from(e.target.files)
+    e.target.value = ''
+    void s.switchProject(async () => {
+      await s.save()
+      s.activate(await importFiles(items))
+      await s.refresh()
+    })
+  }
+  const create = (
+    <button className="primary" onClick={() => s.open('new')}>
+      <Plus />
+      New theme
+    </button>
+  )
+  const open = (
+    <button
+      className="col-span-2"
+      onClick={() =>
+        void s.switchProject(async () => {
+          await s.save()
+          s.activate(await api<Pack>('packs/open', {}))
+          await s.refresh()
+        })
+      }
+    >
+      <FolderOpen />
+      Open folder
+    </button>
+  )
+  const imports = (
+    <>
+      <button onClick={() => zip.current?.click()}>
+        <Download />
+        Import ZIP
+      </button>
+      <input hidden ref={zip} type="file" accept=".zip" onChange={pickFiles} />
+      <button onClick={() => folders.current?.click()}>
+        <FolderOpen />
+        {s.desktop ? 'Import folders' : 'Open folder'}
+      </button>
+      <input hidden ref={folders} type="file" multiple {...{ webkitdirectory: '' }} onChange={pickFiles} />
+    </>
+  )
+  if (!s.desktop)
+    return (
+      <div className="row wrap">
+        {create}
+        {imports}
+      </div>
+    )
+  return (
+    <>
+      <section>
+        <h2>Create</h2>
+        {create}
+        <button onClick={() => void s.switchProject(s.createStarter)}>
+          <Car />
+          Start with template
+        </button>
+      </section>
+      <section>
+        <div>
+          <h2>Open</h2>
+          Edit a folder containing layout.json in place.
+        </div>
+        {open}
+      </section>
+      <section>
+        <div>
+          <h2>Import</h2>
+          Copy themes into an empty folder.
+        </div>
+        {imports}
+      </section>
+    </>
   )
 }
 function Library({ s }: Props) {
   const [query, search] = useState('')
   const recent = localStorage.getItem('recentList')?.split(',') ?? []
   const [recentOnly, showRecent] = useState(false)
-  function load(files: FileList | null) {
-    if (!files?.length) return
-    const items = Array.from(files)
-    void s.run(async () => {
-      await s.save()
-      s.activate(await importFiles(items))
-      await s.refresh()
-    })
-  }
+  const ordered = recent.flatMap((key) => s.entries.filter((e) => e.key === key))
+  const entries = s.desktop
+    ? [...ordered, ...s.entries.filter((e) => !recent.includes(e.key))]
+    : recentOnly
+      ? ordered
+      : s.entries
+  const matches = entries.filter((e) => e.name.toLowerCase().includes(query.toLowerCase()))
   return (
-    <>
-      <div className="row wrap">
-        <button className="primary" onClick={() => s.open('new')}>
-          <Plus />
-          New theme
-        </button>
-        <label className="button">
-          <Download />
-          Import ZIP
-          <input
-            hidden
-            type="file"
-            accept=".zip"
-            onChange={(e) => {
-              load(e.target.files)
-              e.target.value = ''
-            }}
-          />
-        </label>
-        <label className="button">
-          <FolderOpen />
-          Open folder
-          <input
-            hidden
-            type="file"
-            multiple
-            {...{ webkitdirectory: '' }}
-            onChange={(e) => {
-              load(e.target.files)
-              e.target.value = ''
-            }}
-          />
-        </label>
-      </div>
-      <p>Open a ThemePack ZIP or a folder containing layout.json. Studio saves a local copy.</p>
+    <div className="project-list">
+      {!s.desktop && (
+        <>
+          <ThemeActions s={s} />
+          <p>Open a ThemePack ZIP or a folder containing layout.json. Studio saves a local copy.</p>
+        </>
+      )}
       <div className="row">
-        <input placeholder="Filter local themes" value={query} onChange={(e) => search(e.target.value)} />
-        <button className={recentOnly ? 'active' : ''} onClick={() => showRecent(!recentOnly)}>
-          Recent
-        </button>
+        {s.desktop && <h2>Recent projects</h2>}
+        <input
+          aria-label="Filter local themes"
+          placeholder="Filter local themes"
+          value={query}
+          onChange={(e) => search(e.target.value)}
+        />
+        {!s.desktop && (
+          <button className={recentOnly ? 'active' : ''} onClick={() => showRecent(!recentOnly)}>
+            Recent
+          </button>
+        )}
       </div>
-      {(recentOnly ? recent.flatMap((key) => s.entries.filter((e) => e.key === key)) : s.entries)
-        .filter((x) => x.name.toLowerCase().includes(query.toLowerCase()))
-        .map((e) => (
-          <div key={e.key} className="row border-b border-slate-700 py-2">
+      <ul>
+        {!matches.length && <li className="py-2 text-slate-400">No matching themes.</li>}
+        {matches.map((e) => (
+          <li key={e.key} className="row">
             <button
-              className="grow justify-start"
-              onClick={() =>
-                void s.run(async () => {
+              className="min-w-0 grow"
+              aria-current={e.key === s.pack?.key}
+              onClick={() => {
+                if (e.key === s.pack?.key) return s.open(undefined)
+                void s.switchProject(async () => {
                   await s.save()
                   await s.load(e.key)
                 })
-              }
+              }}
             >
-              {e.name} <small>{e.key === s.pack?.key ? 'Current' : e.id}</small>
+              <span className="truncate">{e.name}</span>
+              {e.folder !== e.name && <small className="truncate">{e.folder ?? e.id}</small>}
+              {e.key === s.pack?.key && <span className="text-teal-300">Current</span>}
             </button>
             <button
               aria-label={'Remove ' + e.name}
-              disabled={e.key === s.pack?.key}
+              disabled={!s.desktop && e.key === s.pack?.key}
               onClick={() => {
-                if (confirm('Remove ' + e.name + ' from your library?'))
-                  void s.run(async () => {
-                    await api('packs/' + e.key, undefined, 'DELETE')
-                    await s.refresh()
-                  })
+                if (
+                  confirm(
+                    'Remove ' +
+                      e.name +
+                      ' from your library?' +
+                      (s.desktop ? ' The folder and files will stay on disk.' : ''),
+                  )
+                )
+                  void s.switchProject(() => s.forget(e.key))
               }}
             >
               <Trash2 />
             </button>
-          </div>
+          </li>
         ))}
-    </>
+      </ul>
+    </div>
   )
 }
 async function writeUSB(files: Record<string, Uint8Array>, root: FileSystemDirectoryHandle) {
@@ -214,8 +322,9 @@ function Export({ s }: Props) {
   const preview = previewKey !== undefined
   const keys = preview ? [previewKey] : selected
   const [installer, include] = useState(false)
-  const canExport = keys.length > 0 || installer
   const [custom, set] = useState<File>()
+  const needsZip = installer && !custom
+  const canExport = !needsZip && (keys.length > 0 || installer)
   const picker = (
     window as Window & { showDirectoryPicker?: (o: { mode: string }) => Promise<FileSystemDirectoryHandle> }
   ).showDirectoryPicker
@@ -344,14 +453,16 @@ function Export({ s }: Props) {
       </label>
       {installer && (
         <label>
-          Optional custom installer ZIP
+          Gen5W Launcher USB ZIP (required)
           <input type="file" accept=".zip" onChange={(e) => set(e.target.files?.[0])} />
         </label>
       )}
       <p>
-        {canExport
-          ? 'Extract or write to the USB drive root. Matching files will be replaced.'
-          : 'Select a theme or include the launcher installer to export.'}
+        {needsZip
+          ? 'Choose the launcher installer ZIP to continue.'
+          : canExport
+            ? 'Extract or write to the USB drive root. Matching files will be replaced.'
+            : 'Select a theme or include the launcher installer to export.'}
       </p>
       <div className="row wrap">
         <button disabled={!canExport} onClick={() => usb()}>
@@ -610,6 +721,7 @@ function Simulation({ s }: Props) {
   )
 }
 const titles = {
+  welcome: 'Open project',
   library: 'Open theme',
   new: 'New theme',
   saveAs: 'Save a copy',
@@ -626,30 +738,35 @@ export function Dialogs({ s }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const d = s.dialog
   useEffect(() => {
-    if (d) ref.current?.showModal()
+    if (d === 'welcome') ref.current?.show()
+    else if (d) ref.current?.showModal()
   }, [d])
   if (!d) return null
   return (
     <dialog
       key={d}
       ref={ref}
+      closedby={d === 'welcome' ? 'any' : undefined}
       onCancel={(e) => {
         e.preventDefault()
         if (!s.busy) s.open(undefined)
       }}
-      className={['library', 'export', 'new', 'saveAs'].includes(d) ? 'compact' : ''}
+      aria-label={titles[d]}
+      className={d}
     >
-      <header className="row">
-        <h2>{titles[d]}</h2>
-        <button disabled={s.busy} className="ml-auto" aria-label="Close" onClick={() => s.open(undefined)}>
-          <X />
-        </button>
-      </header>
+      {d !== 'welcome' && (
+        <header className="row justify-between">
+          <h2>{titles[d]}</h2>
+          <CloseButton s={s} />
+        </header>
+      )}
       {s.error && <p role="alert">{s.error}</p>}
       {s.notice && <p role="status">{s.notice}</p>}
       {s.busy && <progress />}
       <fieldset disabled={s.busy}>
-        {d === 'library' ? (
+        {d === 'welcome' ? (
+          <Welcome s={s} />
+        ) : d === 'library' ? (
           <Library s={s} />
         ) : d === 'new' || d === 'saveAs' ? (
           <NewTheme s={s} />

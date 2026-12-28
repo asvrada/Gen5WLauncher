@@ -1,4 +1,4 @@
-type Value = { raw: string; display?: string; literalBool?: boolean }
+type Value = { raw: string; display?: string; value?: number; literalBool?: boolean }
 const states = new Set(
   'PARK DRIVE ON OFF OPEN CLOSED CHARGING IDLE READY STANDBY MOVING STOPPED LOCKED UNLOCKED PLAYING PAUSED MUTED ACTIVE OK LOW MED HIGH FAULT LO HI AUTO'.split(
     ' ',
@@ -6,7 +6,7 @@ const states = new Set(
 )
 const epsilon = 1e-6
 
-const numeric = ({ raw }: Value) => (raw.trim() ? Number(raw) : NaN)
+const numeric = ({ raw, value }: Value) => value ?? (raw.trim() ? Number(raw) : NaN)
 function truth(v: Value) {
   const n = numeric(v)
   return Number.isFinite(n)
@@ -34,7 +34,7 @@ function compare(a: Value, op: string, b: Value) {
       : Number.isFinite(delta)
         ? Math.abs(delta) <= epsilon
         : [a.raw, a.display].some(
-            (x) => x && [b.raw, b.display].some((y) => x.toLowerCase() === y?.toLowerCase()),
+            (x) => x !== undefined && [b.raw, b.display].some((y) => x.toLowerCase() === y?.toLowerCase()),
           )
   return op === '==' ? eq : !eq
 }

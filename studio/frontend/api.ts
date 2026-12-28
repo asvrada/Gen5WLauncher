@@ -1,6 +1,6 @@
 import type { Pack } from '../shared/model.ts'
 export type { Pack }
-export type Entry = { key: string; name: string; id: string }
+export type Entry = { key: string; name: string; id: string; folder?: string }
 export async function response(
   path: string,
   body?: unknown,
@@ -10,11 +10,14 @@ export async function response(
   const r = await fetch('/api/' + path, {
     method,
     headers: {
-      ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      ...(body !== undefined
+        ? { 'content-type': body instanceof File ? 'application/zip' : 'application/json' }
+        : {}),
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
     },
-    body: JSON.stringify(body),
+    body: body instanceof File ? body : JSON.stringify(body),
   })
+  if (r.status === 204) throw new DOMException('Folder selection cancelled', 'AbortError')
   if (!r.ok) {
     const data = await r.json().catch(() => null)
     throw Error(data?.error || data?.message || r.statusText)
@@ -34,8 +37,7 @@ export function dataURL(file: Blob): Promise<string> {
 }
 export async function importFiles(files: File[]) {
   if (!files.length) throw Error('Select a ZIP or theme folder.')
-  if (files.length === 1 && /\.zip$/i.test(files[0].name))
-    return api<Pack>('packs/import', { zip: await dataURL(files[0]) })
+  if (files.length === 1 && /\.zip$/i.test(files[0].name)) return api<Pack>('packs/import', files[0])
   const entries: Record<string, string> = Object.create(null)
   for (const file of files) {
     const path = file.webkitRelativePath || file.name

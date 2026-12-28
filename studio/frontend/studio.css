@@ -6,7 +6,8 @@
   --light: #dce7f6;
   --accent: #58e2c0;
   --panel: #141b26;
-  background: #0d131d;
+  --background: #0d131d;
+  background: var(--background);
   color: var(--light);
   font:
     13px/1.45 -apple-system,
@@ -298,12 +299,16 @@ dialog {
   border-radius: 14px;
   box-shadow: 0 25px 80px #0008;
 }
-dialog.compact {
+dialog:is(.library, .export, .new, .saveAs) {
   width: min(540px, 90vw);
 }
 dialog::backdrop {
   background: #030912ac;
   backdrop-filter: blur(3px);
+}
+dialog.new::backdrop {
+  background: var(--background);
+  backdrop-filter: none;
 }
 dialog header {
   position: sticky;
@@ -329,7 +334,7 @@ small {
   margin: 9px 0 14px;
   overflow-wrap: anywhere;
 }
-dialog button:not(.primary),
+dialog:where(:not(.welcome)) button:not(.primary),
 .button {
   background: #233044;
 }
@@ -473,4 +478,78 @@ progress {
   .board {
     padding-inline: 12px;
   }
+}
+.welcome {
+  margin: auto;
+  padding: 24px 32px 16px;
+  width: 760px;
+  max-height: calc(100dvh - 36px);
+  overflow: auto;
+  border-radius: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+dialog.welcome {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+}
+.welcome h1 {
+  margin-top: 16px;
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.5px;
+}
+.welcome p {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 4px 0 18px;
+}
+.welcome section {
+  display: grid;
+  grid-template-columns: 1fr 168px 190px;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+.welcome section > div {
+  padding-right: 12px;
+}
+.welcome h2 {
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--light);
+  margin-bottom: 4px;
+}
+.welcome section button {
+  padding: 10px;
+}
+.welcome section button:not(.primary, :hover) {
+  background: #233044;
+}
+.welcome .project-list {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.project-list h2 {
+  margin: 0;
+  white-space: nowrap;
+}
+.welcome .project-list input {
+  max-width: 230px;
+  margin-left: auto;
+}
+.project-list ul {
+  margin-top: 8px;
+  max-height: clamp(100px, 100dvh - 500px, 200px);
+  overflow: auto;
+}
+.project-list li > button:first-child {
+  justify-content: flex-start;
+}
+.project-list small {
+  margin: 0 0 0 auto;
+  font-size: 12px;
 }
