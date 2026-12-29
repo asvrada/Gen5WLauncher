@@ -8,7 +8,12 @@ import { useEditorHistory } from './useEditorHistory.ts'
 import { useProject } from './useProject.ts'
 import { useShortcuts } from './useShortcuts.ts'
 
+export type ValueTarget =
+  | { field: 'telemetryKey' }
+  | { field: 'title' | 'subtitle' | 'badgeText'; input: HTMLInputElement; start: number; end: number }
+
 export type Dialog =
+  | 'dynamicValues'
   | 'welcome'
   | 'settings'
   | 'library'
@@ -32,7 +37,9 @@ function action(enabled: boolean, onClick: () => void) {
 
 export function useStudio() {
   const full = useLocation().pathname === '/preview'
-  const [dialog, open] = useState<Dialog>()
+  const [activeDialog, open] = useState<Exclude<Dialog, 'dynamicValues'> | ValueTarget>()
+  const dialog: Dialog | undefined = typeof activeDialog === 'object' ? 'dynamicValues' : activeDialog
+  const valueTarget = typeof activeDialog === 'object' ? activeDialog : undefined
   const [notice, notify] = useState('')
   const [error, fail] = useState('')
   const [activity, lock] = useState<Activity>()
@@ -46,7 +53,7 @@ export function useStudio() {
   const project = useProject({
     theme,
     applyLayout(layout) {
-      if (dialog === 'actionPresets' && node && !find(layout.root, node.id)) open(undefined)
+      if (valueTarget || (dialog === 'actionPresets' && node && !find(layout.root, node.id))) open(undefined)
       applyLayout(layout)
     },
     dialog,
@@ -149,6 +156,7 @@ export function useStudio() {
     ...preview,
     ...editor,
     dialog,
+    valueTarget,
     open,
     error,
     fail,

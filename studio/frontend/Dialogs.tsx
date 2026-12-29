@@ -5,6 +5,7 @@ import type { Studio } from './useStudio.ts'
 import { buildNode, composites, layouts, validate } from './tree.ts'
 import { ActionPresets } from './dialogs/ActionPresets.tsx'
 import { Assets } from './dialogs/Assets.tsx'
+import { DynamicValues } from './dialogs/DynamicValues.tsx'
 import { Export } from './dialogs/Export.tsx'
 import { Library, NewTheme, ThemeActions } from './dialogs/Projects.tsx'
 import { SettingsButton, StudioSettings } from './dialogs/Settings.tsx'
@@ -163,6 +164,7 @@ const titles = {
   saveAs: 'Save a copy',
   add: 'Insert layer',
   actionPresets: 'Action presets',
+  dynamicValues: 'Insert dynamic value',
   assets: 'Assets',
   export: 'Export',
   store: 'Theme Store',
@@ -180,6 +182,7 @@ function showDialog(dialog: HTMLDialogElement | null) {
 export function Dialogs({ s }: Props) {
   const d = s.dialog
   if (!d) return null
+  const title = s.valueTarget?.field === 'telemetryKey' ? 'Choose sensor' : titles[d]
   return (
     <dialog
       key={d}
@@ -189,12 +192,12 @@ export function Dialogs({ s }: Props) {
         e.preventDefault()
         if (!s.busy) s.open(undefined)
       }}
-      aria-label={titles[d]}
+      aria-label={title}
       className={d}
     >
       {d !== 'welcome' && (
         <header className="row justify-between">
-          <h2>{titles[d]}</h2>
+          <h2>{title}</h2>
           <CloseButton s={s} />
         </header>
       )}
@@ -212,6 +215,8 @@ export function Dialogs({ s }: Props) {
           <NewTheme s={s} />
         ) : d === 'export' ? (
           <Export s={s} thumbnail={thumbnail} />
+        ) : s.valueTarget ? (
+          <DynamicValues s={s} target={s.valueTarget} />
         ) : d === 'actionPresets' ? (
           <ActionPresets s={s} />
         ) : d === 'assets' ? (
