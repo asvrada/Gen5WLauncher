@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { produce } from 'immer'
 import type { LayoutNode } from '../shared/model.ts'
-import { find, insert, move, parent, reveal, copyNode } from './tree.ts'
+import { accepts, find, insert, move, parent, replaceLayer, reveal, copyNode } from './tree.ts'
 import { useEditorHistory } from './useEditorHistory.ts'
 import { useProject } from './useProject.ts'
 import { useShortcuts } from './useShortcuts.ts'
@@ -76,7 +76,7 @@ export function useStudio() {
     const ancestor = parent(theme.root, node.id)
     const dest = duplicate ? ancestor : node.layout ? node : ancestor
     if (!dest) return
-    if (dest.layout === 'pager' && !item.layout) {
+    if (!accepts(dest, item)) {
       fail('Select a page first, or add a panel to the pager.')
       return
     }
@@ -97,15 +97,9 @@ export function useStudio() {
     if (!theme || !node) return
     const p = parent(theme.root, node.id)
     if (!p?.children) return
-    const index = p.children.indexOf(node)
     if (action === 'duplicate') return add(copyNode(node), true)
-    if (action === 'remove') {
-      edit((t) => {
-        find(t.root, p.id)!.children!.splice(index, 1)
-      }, p.id)
-      return
-    }
-    const next = index + (action === 'up' ? -1 : 1)
+    if (action === 'remove') return edit((t) => replaceLayer(t.root, node.id), p.id)
+    const next = p.children.indexOf(node) + (action === 'up' ? -1 : 1)
     if (next >= 0 && next < p.children.length) edit((t) => move(t.root, node.id, p.id, next))
   }
 
