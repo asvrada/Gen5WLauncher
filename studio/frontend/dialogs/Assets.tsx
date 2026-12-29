@@ -1,11 +1,71 @@
 import { useEffect, useRef, useState } from 'react'
+import { Check, Film } from 'lucide-react'
+import c from '../presets.ts'
 import { api, dataURL, type Pack } from '../api.ts'
 import { find } from '../tree.ts'
-import type { Studio } from '../useStudio.ts'
-import { animationFolders, animationInfo, imageSource } from '../preview/media.ts'
+import type { AssetTarget, Studio } from '../useStudio.ts'
+import { animationFolders, animationInfo, imageSource, Media } from '../preview/media.ts'
+
+const isFont = (path: string) => /\.(otf|ttf)$/i.test(path)
+const isVideo = (path: string) => /\.(mp4|m4v|webm)$/i.test(path)
+const isGif = (path: string) => /\.gif$/i.test(path)
 
 function isAnimation(path: string) {
-  return path === 'anim' || path.startsWith('anim/')
+  return (
+    path === 'anim' || (path.startsWith('anim/') && !isGif(path) && !isVideo(path) && !/\.svg$/i.test(path))
+  )
+}
+
+function assetChoices(assets: string[], kind?: AssetTarget['kind']) {
+  const files = assets.filter((path) => !isAnimation(path) && path.includes('/'))
+  switch (kind) {
+    case 'font':
+      return [...c.fontPresets.filter(Boolean), ...files.filter(isFont)]
+    case 'frames':
+      return animationFolders(assets)
+    case 'animation':
+      return [...animationFolders(assets), ...files.filter(isGif)]
+    case 'gif':
+      return files.filter(isGif)
+    case 'video':
+      return files.filter(isVideo)
+    case 'raster':
+    case 'image':
+      return files.filter(
+        (path) => /\.(png|jpe?g|webp|gif)$/i.test(path) || (kind === 'image' && /\.svg$/i.test(path)),
+      )
+    default:
+      return [...animationFolders(assets), ...files]
+  }
+}
+
+function assetUrl(key: string, file: string) {
+  return '/api/packs/' + key + '/asset?path=' + encodeURIComponent(file)
+}
+
+function FontSample({ pack, path }: { pack: Pack; path: string }) {
+  const text = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!isFont(path)) return
+    const media = new Media((file) => assetUrl(pack.key, file), pack.assets)
+    text.current!.style.fontFamily = media.font(path)
+    return () => media.close()
+  }, [pack, path])
+  const family = path.startsWith('sans-serif') ? 'system-ui, sans-serif' : path
+  return (
+    <span
+      ref={text}
+      aria-hidden
+      className="text-3xl py-2"
+      style={{
+        fontFamily: isFont(path) ? undefined : family,
+        fontWeight: path === 'sans-serif-thin' ? 100 : path === 'sans-serif-light' ? 300 : 400,
+        transform: path === 'sans-serif-condensed' ? 'scaleX(.8)' : undefined,
+      }}
+    >
+      Aa 123
+    </span>
+  )
 }
 
 function Thumbnail({ pack, path }: { pack: Pack; path: string }) {
@@ -15,7 +75,7 @@ function Thumbnail({ pack, path }: { pack: Pack; path: string }) {
     const target = image.current!
     const controller = new AbortController()
     const { signal } = controller
-    const asset = (file: string) => '/api/packs/' + key + '/asset?path=' + encodeURIComponent(file)
+    const asset = (file: string) => assetUrl(key, file)
     async function load() {
       let file = path
       if (isAnimation(path)) {
@@ -44,21 +104,25 @@ export function Assets({ s }: { s: Studio }) {
   const [mode, change] = useState('raw')
   const [filter, search] = useState('')
   const pack = s.pack!
-  const assets = [
-    ...animationFolders(pack.assets),
-    ...pack.assets.filter((path) => !path.startsWith('anim/') && !path.endsWith('layout.json')),
-  ]
+  const target = s.assetTarget
+  const [custom, setCustom] = useState(target?.value ?? '')
+  const assets = assetChoices(pack.assets, target?.kind)
+  const query = filter.trim().toLowerCase()
+  const matches = assets.filter((path) => path.toLowerCase().includes(query))
+  function choose(path?: string) {
+    target!.set(path)
+    s.open(undefined)
+  }
   function apply(path: string, target: string, fps = 16) {
     s.edit((t) => {
       const node = find(t.root, s.node!.id)!
       if (target === 'wallpaper') {
         if (isAnimation(path)) Object.assign(t.background, { type: 'animated_frames', framesDir: path, fps })
-        else if (path.endsWith('.gif')) Object.assign(t.background, { type: 'animated_gif', gifAsset: path })
+        else if (isGif(path)) Object.assign(t.background, { type: 'animated_gif', gifAsset: path })
         else Object.assign(t.background, { type: 'bitmap', bitmapAsset: path })
       } else if (target === 'card') {
         node.style ??= {}
-        if (isAnimation(path) || path.endsWith('.gif'))
-          Object.assign(node.style, { bgAnimAsset: path, bgAnimFps: fps })
+        if (isAnimation(path) || isGif(path)) Object.assign(node.style, { bgAnimAsset: path, bgAnimFps: fps })
         else node.style.bgBitmapAsset = path
       } else if (target === 'font') {
         node.style ??= {}
@@ -71,6 +135,102 @@ export function Assets({ s }: { s: Studio }) {
     })
     s.open(undefined)
   }
+  const gallery = (
+    <>
+      <input
+        ref={(input) => {
+          if (input && target) input.autofocus = true
+        }}
+        placeholder="Search assets"
+        aria-label="Search assets"
+        value={filter}
+        onChange={(e) => search(e.target.value)}
+      />
+      <div className="grid grid-cols-3 gap-2 mt-3">
+        {matches.map((path) => {
+          const font = isFont(path) || target?.kind === 'font'
+          const preview = font ? (
+            <FontSample pack={pack} path={path} />
+          ) : isVideo(path) ? (
+            <Film aria-hidden />
+          ) : (
+            <Thumbnail pack={pack} path={path} />
+          )
+          if (target)
+            return (
+              <button
+                key={path}
+                className="asset-choice"
+                title={path}
+                aria-current={target.value === path}
+                onClick={() => choose(path)}
+              >
+                {preview}
+                <span className="truncate w-full">{path}</span>
+                {target.value === path && <Check aria-hidden />}
+              </button>
+            )
+          const actions = font
+            ? ['font']
+            : isAnimation(path)
+              ? ['wallpaper', 'card']
+              : ['icon', 'wallpaper', 'card']
+          return (
+            <article key={path} className="min-w-0">
+              {preview}
+              <p className="truncate" title={path}>
+                {path}
+              </p>
+              <div className="row wrap">
+                {actions.map((k) => (
+                  <button key={k} onClick={() => apply(path, k)}>
+                    {k}
+                  </button>
+                ))}
+              </div>
+            </article>
+          )
+        })}
+      </div>
+      {!matches.length && (
+        <p>
+          {assets.length
+            ? 'No matching assets.'
+            : target?.kind === 'video'
+              ? 'No video files available. Use Assets to convert a video to frames, then choose a frame folder.'
+              : target
+                ? 'No compatible assets. Import files in Assets or enter a custom value.'
+                : 'No assets yet. Import a file to get started.'}
+        </p>
+      )}
+    </>
+  )
+  if (target)
+    return (
+      <>
+        <form
+          className="row mb-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            choose(custom || undefined)
+          }}
+        >
+          <input
+            aria-label="Custom value"
+            placeholder={target.kind === 'font' ? 'Font name or path' : 'Custom asset path'}
+            value={custom}
+            onChange={(e) => setCustom(e.target.value)}
+          />
+          <button className="primary" disabled={custom === target.value}>
+            Apply
+          </button>
+          <button type="button" disabled={!target.value} onClick={() => choose()}>
+            Use default
+          </button>
+        </form>
+        {gallery}
+      </>
+    )
   return (
     <>
       <form
@@ -145,32 +305,7 @@ export function Assets({ s }: { s: Studio }) {
           </button>
         </div>
       </form>
-      <input placeholder="Search assets" value={filter} onChange={(e) => search(e.target.value)} />
-      <div className="grid grid-cols-3 gap-2 mt-3">
-        {assets
-          .filter((path) => path.toLowerCase().includes(filter.toLowerCase()))
-          .map((path) => {
-            const font = /\.(otf|ttf)$/i.test(path)
-            const animation = isAnimation(path)
-            return (
-              <article key={path} className="min-w-0">
-                {!font && <Thumbnail pack={pack} path={path} />}
-                <p className="truncate" title={path}>
-                  {path}
-                </p>
-                <div className="row wrap">
-                  {(font ? ['font'] : animation ? ['wallpaper', 'card'] : ['icon', 'wallpaper', 'card']).map(
-                    (k) => (
-                      <button key={k} onClick={() => apply(path, k)}>
-                        {k}
-                      </button>
-                    ),
-                  )}
-                </div>
-              </article>
-            )
-          })}
-      </div>
+      {gallery}
     </>
   )
 }

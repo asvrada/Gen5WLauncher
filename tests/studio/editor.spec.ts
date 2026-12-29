@@ -457,6 +457,36 @@ test('edit bounds and reset layer alignment without changing text styling', asyn
   expect(root.children[0]).not.toHaveProperty('verticalAlign')
 })
 
+test('typography buttons keep layer, text and indicator alignment independent', async ({ page }) => {
+  await openShortcutLayer(page)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('Align bottom').click()
+  await page.getByText('Typography', { exact: true }).click()
+  await button('Align text right').click()
+  await button('Align text middle').press('Space')
+  await button('Italic').click()
+  await expect(button('Italic')).toHaveAttribute('aria-pressed', 'true')
+  await button('Upright').click()
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(button('Italic')).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await expect(button('Upright')).toHaveAttribute('aria-pressed', 'true')
+  await button('Upright').click()
+  await expect(button('Upright')).toHaveAttribute('aria-pressed', 'false')
+  await button('Align text right').click()
+  await page.getByText('Typography', { exact: true }).click()
+  await page.getByText('Page indicator', { exact: true }).click()
+  await button('Align indicator left').click()
+  await button('Upright').click()
+  await page.getByTitle('Edit layout.json').click()
+  const { root } = JSON.parse(await page.getByLabel('Document').inputValue())
+  expect(root.children[0]).toMatchObject({
+    verticalAlign: 'bottom',
+    indicator: { align: 'left', fontItalic: false },
+  })
+  expect(root.children[0].style).toEqual({ verticalAlign: 'center' })
+})
+
 function swatch(background: string) {
   return sharp({ create: { width: 16, height: 16, channels: 3, background } })
     .png()
@@ -726,13 +756,109 @@ test('animation folders appear once in Assets and Inspector with or without fram
   await expect(page.locator('article').filter({ hasText: 'anim/wave' })).toHaveCount(1)
   await sky.getByRole('button', { name: 'wallpaper' }).click()
   await page.getByRole('button', { name: 'Theme', exact: true }).click()
-  const field = page.getByLabel('Frames Dir', { exact: true })
-  await expect(field).toHaveValue('anim/sky')
-  expect(
-    await field.evaluate((input: HTMLInputElement) =>
-      Array.from(input.list!.options, (option) => option.value).sort(),
-    ),
-  ).toEqual(['anim', 'anim/sky', 'anim/wave'])
+  await page.getByText('Background', { exact: true }).click()
+  const field = page.getByRole('button', { name: 'Choose Frame Folder' })
+  await expect(field).toHaveText('anim/sky')
+  await field.click()
+  const dialog = page.getByRole('dialog', { name: 'Choose Frame Folder' })
+  await expect(dialog.getByRole('button', { name: 'anim/sky' })).toHaveAttribute('aria-current', 'true')
+  await expect(dialog.getByRole('button', { name: /^anim/ })).toHaveCount(3)
+  await dialog.getByRole('button', { name: 'anim/wave' }).click()
+  await expect(field).toHaveText('anim/wave')
+})
+
+test('pick assets for individual fields without changing related properties', async ({ page }) => {
+  const layout = {
+    name: 'Asset controls',
+    root: {
+      id: 'root',
+      layout: 'freeform',
+      children: [
+        {
+          id: 'tile',
+          kind: 'tile',
+          bounds: [0, 0, 200, 200],
+          bitmapAsset: 'img/old.png',
+          style: { bgAnimFps: 9 },
+        },
+      ],
+    },
+  }
+  const image = await swatch('#ff0000')
+  await openPreview(page, layout, {
+    'img/old.png': image,
+    'thumbnail.png': image,
+    'icons/star.svg': '<svg viewBox="0 0 24 24"><rect width="24" height="24" fill="red"/></svg>',
+    'anim/sky/0001.png': image,
+    'anim/loop.gif': await sharp(image).gif().toBuffer(),
+  })
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const section = (name: string) => page.getByText(name, { exact: true }).click()
+  const choose = async (label: string, path: string) => {
+    await button('Choose ' + label).click()
+    await button(path).click()
+  }
+  await page.getByTitle('tile', { exact: true }).click()
+  await section('Content')
+  const icon = button('Choose Icon')
+  await icon.click()
+  await expect(button('Import asset')).toHaveCount(0)
+  await expect(button('anim/sky')).toHaveCount(0)
+  await expect(button('thumbnail.png')).toHaveCount(0)
+  await page.getByPlaceholder('Search assets').fill('STAR.SVG')
+  const star = button('icons/star.svg')
+  await expect
+    .poll(() => star.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0)
+  await star.click()
+  await expect(icon).toHaveText('icons/star.svg')
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(icon).toHaveText('Default')
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await icon.click()
+  await expect(star).toHaveAttribute('aria-current', 'true')
+  await button('Use default').click()
+  await expect(icon).toHaveText('Default')
+  await page.keyboard.press('ControlOrMeta+z')
+  await button('Choose Bitmap Asset').click()
+  await expect(star).toBeVisible()
+  await page.getByLabel('Custom value').fill('custom/path.png')
+  await page.keyboard.press('Escape')
+  await expect(button('Choose Bitmap Asset')).toHaveText('img/old.png')
+  await choose('Animated Icon', 'anim/sky')
+  await section('Icon & background')
+  await button('Choose Background Image').click()
+  await expect(star).toHaveCount(0)
+  await button('img/old.png').click()
+  await choose('Animated Background', 'anim/loop.gif')
+  await section('Typography')
+  await choose('Font Family', 'serif')
+  await section('Typography')
+  await section('Page indicator')
+  await choose('Font Family', 'monospace')
+  await button('Theme').click()
+  await section('Background')
+  await button('Choose Bitmap Asset').click()
+  await expect(star).toHaveCount(0)
+  await button('img/old.png').click()
+  await choose('GIF Asset', 'anim/loop.gif')
+  await button('Choose Video Asset').click()
+  await page.getByLabel('Custom value').fill('media/video.mp4')
+  await button('Apply').click()
+  await page.getByTitle('Edit layout.json').click()
+  const { root, background } = JSON.parse(await page.getByLabel('Document').inputValue())
+  expect(root.children[0]).toMatchObject({
+    icon: 'icons/star.svg',
+    bitmapAsset: 'img/old.png',
+    animIcon: 'anim/sky',
+    style: { bgBitmapAsset: 'img/old.png', bgAnimAsset: 'anim/loop.gif', bgAnimFps: 9, fontFamily: 'serif' },
+    indicator: { fontFamily: 'monospace' },
+  })
+  expect(background).toMatchObject({
+    bitmapAsset: 'img/old.png',
+    gifAsset: 'anim/loop.gif',
+    videoAsset: 'media/video.mp4',
+  })
 })
 
 test('switching preview modes keeps loaded icons and restarts frame playback', async ({ page }) => {

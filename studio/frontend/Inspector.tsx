@@ -7,6 +7,15 @@ import {
   AlignCenterHorizontal,
   AlignEndHorizontal,
   Braces,
+  FileImage,
+  Film,
+  FolderOpen,
+  Image,
+  Italic,
+  TextAlignCenter,
+  TextAlignEnd,
+  TextAlignStart,
+  Type,
   ChevronRight,
   Gauge,
   LayoutGrid,
@@ -16,8 +25,7 @@ import {
 import type { LayoutNode, Theme } from '../shared/model.ts'
 import { panelProperties, themeGroups, widgetProperties, type Section } from './inspectorGroups.ts'
 import c from './presets.ts'
-import type { ValueTarget } from './useStudio.ts'
-import { animationFolders } from './preview/media.ts'
+import type { AssetTarget, ValueTarget } from './useStudio.ts'
 import {
   find,
   layouts,
@@ -32,11 +40,59 @@ import {
 
 type Attr = string | number | number[] | boolean | undefined
 type Edit = (change: (theme: Theme) => void, id?: string) => void
-const alignmentIcons = {
-  horizontalAlign: [AlignStartVertical, AlignCenterVertical, AlignEndVertical],
-  verticalAlign: [AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal],
+type Segment = [value: string | boolean, title: string, icon: LucideIcon]
+const segments: Record<string, Segment[]> = {
+  horizontalAlign: [
+    ['left', 'Align left', AlignStartVertical],
+    ['center', 'Align center', AlignCenterVertical],
+    ['right', 'Align right', AlignEndVertical],
+  ],
+  verticalAlign: [
+    ['top', 'Align top', AlignStartHorizontal],
+    ['center', 'Align middle', AlignCenterHorizontal],
+    ['bottom', 'Align bottom', AlignEndHorizontal],
+  ],
+  textAlign: [
+    ['left', 'Align text left', TextAlignStart],
+    ['center', 'Align text center', TextAlignCenter],
+    ['right', 'Align text right', TextAlignEnd],
+  ],
+  textVerticalAlign: [
+    ['top', 'Align text top', AlignStartHorizontal],
+    ['center', 'Align text middle', AlignCenterHorizontal],
+    ['bottom', 'Align text bottom', AlignEndHorizontal],
+  ],
+  align: [
+    ['left', 'Align indicator left', AlignStartVertical],
+    ['center', 'Align indicator center', AlignCenterVertical],
+    ['right', 'Align indicator right', AlignEndVertical],
+  ],
+  fontItalic: [
+    [false, 'Upright', Type],
+    [true, 'Italic', Italic],
+  ],
 }
-const booleans = 'transparent fontItalic showText wrapText swipeEnabled showDots showSystemBar'.split(' ')
+type AssetField = [kind: AssetTarget['kind'], icon: LucideIcon]
+const assetFields: Partial<Record<Section, Record<string, AssetField>>> = {
+  layer: {
+    icon: ['image', Image],
+    animIcon: ['animation', Film],
+    bitmapAsset: ['image', FileImage],
+  },
+  style: {
+    fontFamily: ['font', Type],
+    bgBitmapAsset: ['raster', FileImage],
+    bgAnimAsset: ['animation', Film],
+  },
+  indicator: { fontFamily: ['font', Type] },
+  background: {
+    bitmapAsset: ['raster', FileImage],
+    framesDir: ['frames', FolderOpen],
+    gifAsset: ['gif', Film],
+    videoAsset: ['video', Film],
+  },
+}
+const booleans = 'transparent showText wrapText swipeEnabled showDots showSystemBar'.split(' ')
 const numbers =
   'revision referenceWidth referenceHeight width height flexWeight columns rows colSpan rowSpan minValue maxValue maxLines opacity gradientAngle bgAnimFps bgDimAlpha extraIntValue pressScale enterDelayMs enterDurationMs idleSpeed idleIntensity speed fps'.split(
     ' ',
@@ -50,11 +106,7 @@ const choices: Record<string, string[]> = {
   soundMode: ['system', 'soft', 'off'],
   orientation: ['horizontal', 'vertical'],
   scaleType: ['fit', 'cover'],
-  textAlign: ['left', 'center', 'right'],
-  verticalAlign: ['top', 'center', 'bottom'],
-  horizontalAlign: ['left', 'center', 'right'],
   idleEffect: c.idleEffects,
-  align: ['left', 'center', 'right'],
   mode: ['dots', 'numbers', 'pills', 'none'],
   hideMode: ['hidden', 'collapse'],
   fontWeight: ['normal', 'bold', 'light', 'medium'],
@@ -71,6 +123,8 @@ const fieldLabels: Record<string, string> = {
   bgAnimFps: 'Frame Rate (fps)',
   bgDimAlpha: 'Dim Opacity',
   animIcon: 'Animated Icon',
+  framesDir: 'Frame Folder',
+  gifAsset: 'GIF Asset',
   colSpan: 'Column Span',
   enterDelayMs: 'Delay (ms)',
   enterDurationMs: 'Duration (ms)',
@@ -169,15 +223,13 @@ function Field({
   value,
   set,
   options,
-  suggestions,
-  alignment,
+  section,
 }: {
   name: string
   value: Attr
   set: (v: Attr) => void
   options?: string[]
-  suggestions?: string[]
-  alignment?: LucideIcon[]
+  section: Section
 }) {
   const id = useId()
   const current = String(value ?? '')
@@ -185,20 +237,18 @@ function Field({
   const number = numbers.includes(name) || name.endsWith('Px')
   const vec = ['bounds', 'paddingPx', 'marginPx'].includes(name)
   const color = /Color$|Tint$/.test(name)
-  if (alignment && options && (!current || options.includes(current))) {
-    const horizontal = name === 'horizontalAlign'
-    const axis = horizontal ? 'Horizontal' : 'Vertical'
+  const buttons = segments[section === 'style' && name === 'verticalAlign' ? 'textVerticalAlign' : name]
+  if (buttons && (!current || buttons.some(([option]) => value === option))) {
+    const axis = section === 'layer' ? (name === 'horizontalAlign' ? 'Horizontal' : 'Vertical') : undefined
     return (
-      <div className="field" role="group" aria-label={axis + ' alignment'}>
-        <span>{axis}</span>
+      <div className="field" role="group" aria-label={axis ? axis + ' alignment' : label(name)}>
+        <span>{axis ?? label(name)}</span>
         <div className="alignment">
-          {options.map((option, i) => {
-            const Icon = alignment[i]
-            const active = current === option
-            const title = 'Align ' + (!horizontal && option === 'center' ? 'middle' : option)
+          {buttons.map(([option, title, Icon]) => {
+            const active = value === option
             return (
               <button
-                key={option}
+                key={title}
                 aria-label={title}
                 aria-pressed={active}
                 title={active ? title + ' · Click to reset' : title}
@@ -212,6 +262,7 @@ function Field({
       </div>
     )
   }
+  if (buttons) options = buttons.map(([option]) => String(option))
   if (vec) {
     const bounds = name === 'bounds'
     const sides = bounds ? ['X', 'Y', 'W', 'H'] : ['Left', 'Top', 'Right', 'Bottom']
@@ -240,7 +291,7 @@ function Field({
     )
   }
   return (
-    <div className={suggestions || name === 'description' ? 'field stacked' : 'field'}>
+    <div className={name === 'description' ? 'field stacked' : 'field'}>
       <label htmlFor={id}>{name === 'id' ? 'ID' : label(name)}</label>
       {booleans.includes(name) ? (
         <select
@@ -275,8 +326,7 @@ function Field({
           )}
           <input
             {...common}
-            title={suggestions || name === 'description' ? current : undefined}
-            list={suggestions ? id + '-values' : undefined}
+            title={name === 'description' ? current : undefined}
             value={current}
             type={number ? 'number' : 'text'}
             step="any"
@@ -285,13 +335,6 @@ function Field({
               set(number ? (e.target.value === '' ? undefined : Number(e.target.value)) : e.target.value)
             }
           />
-          {suggestions && (
-            <datalist id={id + '-values'}>
-              {suggestions.map((x) => (
-                <option key={x} value={x} />
-              ))}
-            </datalist>
-          )}
         </div>
       )}
     </div>
@@ -300,21 +343,19 @@ function Field({
 export function Inspector({
   theme,
   node,
-  assets,
   edit,
   select,
   showTheme,
   browsePresets,
-  browseValues,
+  browse,
 }: {
   theme: Theme
   node: LayoutNode
-  assets: string[]
   edit: Edit
   select: (id: string) => void
   showTheme: boolean
   browsePresets: () => void
-  browseValues: (target: ValueTarget) => void
+  browse: (target: ValueTarget | AssetTarget) => void
 }) {
   const [error, fail] = useState('')
   const container = parent(theme.root, node.id)
@@ -336,7 +377,7 @@ export function Inspector({
             icon={Gauge}
             label="Choose sensor"
             value={node.telemetryKey}
-            onClick={() => browseValues({ field: name })}
+            onClick={() => browse({ field: name })}
           />
         </div>
       )
@@ -356,14 +397,6 @@ export function Inspector({
               ]),
             ]
         : choices[name]
-    const suggestions =
-      name === 'fontFamily'
-        ? [...c.fontPresets, ...assets.filter((a) => /\.(ttf|otf)$/i.test(a))]
-        : name === 'framesDir'
-          ? animationFolders(assets)
-          : name.endsWith('Asset') || ['icon', 'animIcon'].includes(name)
-            ? assets.filter((a) => !a.startsWith('anim/'))
-            : undefined
     function change(value: Attr) {
       fail('')
       if (name === 'id' && s === 'layer') {
@@ -395,6 +428,23 @@ export function Inspector({
         name === 'id' && s === 'layer' ? String(value) : undefined,
       )
     }
+    const asset = assetFields[s]?.[name]
+    if (asset) {
+      const [kind, Icon] = asset
+      const title = 'Choose ' + label(name)
+      const value = String(v ?? '')
+      return (
+        <div className="field stacked">
+          <span>{label(name)}</span>
+          <BrowseButton
+            icon={Icon}
+            label={title}
+            value={value || 'Default'}
+            onClick={() => browse({ kind, label: title, value, set: change })}
+          />
+        </div>
+      )
+    }
     if (
       s === 'layer' &&
       (name === 'title' || name === 'subtitle' || name === 'badgeText') &&
@@ -406,7 +456,7 @@ export function Inspector({
           name={name}
           value={node[name] ?? ''}
           set={change}
-          browseValues={browseValues}
+          browseValues={browse}
         />
       )
     }
@@ -428,18 +478,7 @@ export function Inspector({
             ))}
           </select>
         )}
-        <Field
-          alignment={
-            s === 'layer' && (name === 'horizontalAlign' || name === 'verticalAlign')
-              ? alignmentIcons[name]
-              : undefined
-          }
-          name={name}
-          value={v}
-          options={options}
-          suggestions={suggestions}
-          set={change}
-        />
+        <Field section={s} name={name} value={v} options={options} set={change} />
       </>
     )
   }

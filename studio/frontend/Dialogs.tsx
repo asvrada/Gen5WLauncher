@@ -203,7 +203,8 @@ export function Dialogs({ s }: Props) {
   const d = s.dialog
   if (!d) return null
   const { title: defaultTitle, Body } = dialogs[d]
-  const title = s.valueTarget?.field === 'telemetryKey' ? 'Choose sensor' : defaultTitle
+  const title =
+    s.assetTarget?.label ?? (s.valueTarget?.field === 'telemetryKey' ? 'Choose sensor' : defaultTitle)
   return (
     <dialog
       key={d}
