@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 import { produce } from 'immer'
 import type { LayoutNode } from '../shared/model.ts'
@@ -25,7 +25,8 @@ export function useStudio() {
   const [activeDialog, open] = useState<Exclude<Dialog, 'dynamicValues'> | ValueTarget>()
   const dialog: Dialog | undefined = typeof activeDialog === 'object' ? 'dynamicValues' : activeDialog
   const valueTarget = typeof activeDialog === 'object' ? activeDialog : undefined
-  const [notice, notify] = useState('')
+  const [notice, setNotice] = useState<{ message: string; dialog?: Dialog }>()
+  const notify = useCallback((message: string) => setNotice({ message }), [])
   const [error, fail] = useState('')
   const [activity, lock] = useState<Activity>()
   const busy = activity !== undefined
@@ -61,7 +62,7 @@ export function useStudio() {
     running.current = true
     lock(activity)
     fail('')
-    notify('')
+    setNotice(undefined)
     try {
       await task()
     } catch (e) {
@@ -74,9 +75,13 @@ export function useStudio() {
   }
   useEffect(() => {
     if (!notice) return
-    const id = setTimeout(() => notify(''), 4000)
+    if (notice.dialog !== dialog) {
+      setNotice(undefined)
+      return
+    }
+    const id = setTimeout(() => setNotice(undefined), 4000)
     return () => clearTimeout(id)
-  }, [notice])
+  }, [notice, dialog])
 
   function add(item: LayoutNode, duplicate = false) {
     if (!theme || !node) return
@@ -145,8 +150,9 @@ export function useStudio() {
     open,
     error,
     fail,
-    notice,
+    notice: notice?.dialog === dialog ? notice?.message : undefined,
     notify,
+    notifyDialog: (message: string) => setNotice({ message, dialog }),
     busy,
     switching: activity === 'switching',
     switchProject: (task: () => Promise<unknown>) => run(task, 'switching'),

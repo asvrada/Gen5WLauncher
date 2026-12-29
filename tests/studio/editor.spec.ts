@@ -114,6 +114,28 @@ test('rename a nested widget without changing its parent, then break it into edi
   expect(tree.children.at(-1)).toMatchObject({ id: 'music_button', type: 'panel' })
 })
 
+test('a save finishing after New opens keeps its confirmation out of the dialog', async ({ page }) => {
+  await openShortcutLayer(page)
+  let finishSave: () => void
+  const pending = new Promise<void>((resolve) => {
+    finishSave = resolve
+  })
+  await page.route('**/api/packs/*', async (route) => {
+    if (route.request().method() === 'PUT') await pending
+    await route.continue()
+  })
+  const saving = page.waitForRequest((request) => request.method() === 'PUT')
+  await page.getByLabel('Title', { exact: true }).fill('Trip')
+  await page.getByTitle('Save locally').click()
+  await saving
+  await page.getByTitle('New theme', { exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'New theme' })
+  await expect(dialog.locator('progress')).toBeVisible()
+  finishSave!()
+  await expect(dialog.locator('progress')).toBeHidden()
+  expect(await dialog.getByText('Saved locally').count()).toBe(0)
+})
+
 test('idle edits persist to the local library', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('canvas')).toBeVisible()
@@ -634,6 +656,22 @@ test('pager tabs and canvas stay together after moving and removing pages', asyn
   await check('Apps', [0, 0, 255])
   await page.getByTitle('Redo', { exact: true }).click()
   await check('Power', [0, 255, 0])
+})
+
+test('asset import confirmation stays in Assets', async ({ page }) => {
+  await openShortcutLayer(page)
+  await page.getByRole('button', { name: 'Assets', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Assets' })
+  await dialog.locator('input[type=file]').setInputFiles({
+    name: 'sample.png',
+    mimeType: 'image/png',
+    buffer: await swatch('#ff0000'),
+  })
+  await dialog.getByRole('button', { name: 'Import asset' }).click()
+  await expect(dialog.getByRole('status')).toHaveText(/Added .*sample.*png/)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  expect(await page.getByRole('status').count()).toBe(0)
 })
 
 test('Assets shows SVG icons and the first frame of each animation', async ({ page }) => {

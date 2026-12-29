@@ -107,7 +107,7 @@ function TextDialog({ s }: Props) {
           onClick={() =>
             void s.run(async () => {
               await navigator.clipboard.writeText(ref.current!.value)
-              s.notify('Copied to clipboard')
+              s.notifyDialog('Copied to clipboard')
             })
           }
         >

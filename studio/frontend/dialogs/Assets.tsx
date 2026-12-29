@@ -96,7 +96,7 @@ export function Assets({ s }: { s: Studio }) {
               apply(result.path, 'wallpaper', Number(data.get('fps')) || 16)
             else {
               search(result.path)
-              s.notify('Added ' + result.path)
+              s.notifyDialog('Added ' + result.path)
             }
           })
         }}
@@ -137,7 +137,7 @@ export function Assets({ s }: { s: Studio }) {
                   const revision = await s.save()
                   const r = await api<{ deleted: number }>('packs/' + pack.key + '/clean', { revision })
                   await s.load(pack.key)
-                  s.notify('Removed ' + r.deleted + ' unused files.')
+                  s.notifyDialog('Removed ' + r.deleted + ' unused files.')
                 })
             }}
           >
