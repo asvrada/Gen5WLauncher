@@ -350,6 +350,8 @@ test('animation folders appear once in Assets and Inspector with or without fram
   const layout = { name: 'Animation library', root: { id: 'root', layout: 'freeform' } }
   const frame = await swatch('#ff0000')
   await openPreview(page, layout, {
+    'anim/f.png': frame,
+    'anim/frames.json': JSON.stringify({ frames: ['f.png'] }),
     'anim/sky/f_0001.png': frame,
     'anim/sky/f_0002.PNG': frame,
     'anim/wave/f.png': frame,
@@ -358,6 +360,7 @@ test('animation folders appear once in Assets and Inspector with or without fram
   await page.getByRole('button', { name: 'Assets', exact: true }).click()
   const sky = page.locator('article').filter({ hasText: 'anim/sky' })
   await expect(sky).toHaveCount(1)
+  await expect(page.getByText('anim', { exact: true })).toHaveCount(1)
   await expect(page.locator('article').filter({ hasText: 'anim/wave' })).toHaveCount(1)
   await sky.getByRole('button', { name: 'wallpaper' }).click()
   await page.getByRole('button', { name: 'Theme', exact: true }).click()
@@ -367,5 +370,5 @@ test('animation folders appear once in Assets and Inspector with or without fram
     await field.evaluate((input: HTMLInputElement) =>
       Array.from(input.list!.options, (option) => option.value).sort(),
     ),
-  ).toEqual(['anim/sky', 'anim/wave'])
+  ).toEqual(['anim', 'anim/sky', 'anim/wave'])
 })
