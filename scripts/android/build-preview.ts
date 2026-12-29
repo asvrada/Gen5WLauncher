@@ -1,11 +1,11 @@
-import { execFileSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
-import { delimiter, join, resolve } from 'node:path'
+import { delimiter, join } from 'node:path'
+import { promisify } from 'node:util'
+import { previewSdk } from './preview-sdk.ts'
 
-export const sdk = resolve(
-  process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || '.build-tools/android-sdk',
-)
-export const adb = join(sdk, 'platform-tools', process.platform === 'win32' ? 'adb.exe' : 'adb')
+const { sdk } = previewSdk(process.cwd())
+const execute = promisify(execFile)
 const java = (tool: string) => (process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', tool) : tool)
 function latest(group: string, file: string) {
   const dir = join(sdk, group)
@@ -23,11 +23,16 @@ function latest(group: string, file: string) {
   return join(dir, found)
 }
 
-function run(tool: string, ...args: string[]) {
-  execFileSync(tool, args, { stdio: 'inherit' })
-}
-
-export function buildPreview() {
+export async function buildPreview(signal?: AbortSignal) {
+  const run = async (tool: string, ...args: string[]) => {
+    await execute(tool, args, { signal, windowsHide: true })
+  }
+  try {
+    const version = await execute(java('javac'), ['-version'], { signal, windowsHide: true })
+    if (!(Number(/javac (\d+)/.exec(version.stdout + version.stderr)?.[1]) >= 17)) throw Error()
+  } catch {
+    throw Error('Install JDK 17 or newer and set JAVA_HOME to its directory or put javac on PATH.')
+  }
   const android = join(latest('platforms', 'android.jar'), 'android.jar')
   const tools = latest('build-tools', 'lib/d8.jar')
   const output = 'build/preview'
@@ -42,7 +47,7 @@ export function buildPreview() {
     const aligned = join(dir, 'aligned.apk')
     // Compile only classes reachable from the preview entry point. No OEM resources or service build.
     const paths = ['android/preview/java', 'android/app/java', 'android/shared/java']
-    run(
+    await run(
       java('javac'),
       '--release',
       '8',
@@ -57,8 +62,8 @@ export function buildPreview() {
       classes,
       join(paths[0], 'com/gen5w/preview/PreviewActivity.java'),
     )
-    run(java('jar'), 'cf', jar, '-C', classes, '.')
-    run(
+    await run(java('jar'), 'cf', jar, '-C', classes, '.')
+    await run(
       java('java'),
       '-cp',
       join(tools, 'lib/d8.jar'),
@@ -71,7 +76,7 @@ export function buildPreview() {
       dir,
       jar,
     )
-    run(
+    await run(
       join(tools, 'aapt2'),
       'link',
       '-I',
@@ -83,11 +88,11 @@ export function buildPreview() {
       '-o',
       base,
     )
-    run(java('jar'), 'uf', base, '-C', dir, 'classes.dex')
-    run(join(tools, 'zipalign'), '-f', '4', base, aligned)
+    await run(java('jar'), 'uf', base, '-C', dir, 'classes.dex')
+    await run(join(tools, 'zipalign'), '-f', '4', base, aligned)
     if (!existsSync(key)) {
       mkdirSync('keys/development', { recursive: true })
-      run(
+      await run(
         java('keytool'),
         '-genkeypair',
         '-keystore',
@@ -106,7 +111,7 @@ export function buildPreview() {
         'CN=Gen5W Preview Debug',
       )
     }
-    run(
+    await run(
       java('java'),
       '-jar',
       join(tools, 'lib/apksigner.jar'),

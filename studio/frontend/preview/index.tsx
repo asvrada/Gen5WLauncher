@@ -7,7 +7,7 @@ import { sensors } from './telemetry.ts'
 import { AndroidMirror } from './android.tsx'
 
 type Props = {
-  packKey: string
+  packKey?: string
   notify: (message: string) => void
   theme: Theme
   assets: readonly string[]
@@ -204,7 +204,7 @@ export function Preview({
   const rowHeight = ((720 - bar) / 720) * 100
   return (
     <div style={{ position: 'relative', width: '100%', aspectRatio: '1920 / 720', overflow: 'hidden' }}>
-      {import.meta.env.MODE === 'android-preview' && (
+      {packKey && (
         <AndroidMirror
           packKey={packKey}
           assets={assets}

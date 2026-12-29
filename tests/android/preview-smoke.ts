@@ -6,9 +6,10 @@ import { _electron } from 'playwright'
 import { expect } from '@playwright/test'
 import { strToU8, zipSync } from 'fflate'
 import sharp from 'sharp'
-import { adb } from '../../scripts/android/build-preview.ts'
+import { previewSdk } from '../../scripts/android/preview-sdk.ts'
 import { emulatorSerial } from '../../scripts/android/preview-session.ts'
 
+const { adb } = previewSdk(process.cwd())
 const requested = process.argv[2] ?? process.env.ANDROID_SERIAL
 const original = 'd43486'
 const edited = '18b68e'
@@ -38,12 +39,9 @@ const temp = mkdtempSync(join(tmpdir(), 'android-smoke-'))
 const project = join(temp, 'project')
 mkdirSync(project)
 const studio = await _electron.launch({
-  args: [
-    '.',
-    '--user-data-dir=' + join(temp, 'profile'),
-    '--android-preview',
-    ...(requested ? [requested] : []),
-  ],
+  executablePath: process.env.STUDIO_EXECUTABLE,
+  args: [...(process.env.STUDIO_EXECUTABLE ? [] : ['.']), '--user-data-dir=' + join(temp, 'profile')],
+  env: { ...process.env, ...(requested ? { ANDROID_SERIAL: requested } : {}) },
   chromiumSandbox: !(process.platform === 'linux' && process.env.CI === 'true'),
 })
 try {
@@ -53,7 +51,15 @@ try {
   await studio.evaluate(({ dialog }, project) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [project] })
   }, project)
-  await expect(page.getByRole('button', { name: 'Import ZIP' })).toBeVisible({ timeout: 240_000 })
+  const settings = page.getByRole('button', { name: 'Settings', exact: true })
+  const close = page.getByRole('button', { name: 'Close', exact: true })
+  await settings.click()
+  await page.getByRole('button', { name: 'Start preview' }).click()
+  await expect(page.getByRole('button', { name: 'Stop preview' }).or(page.getByRole('alert'))).toBeVisible({
+    timeout: 240000,
+  })
+  if (await page.getByRole('alert').count()) throw Error(await page.getByRole('alert').first().innerText())
+  await close.click()
   const serial = emulatorSerial(execFileSync(adb, ['devices'], { encoding: 'utf8' }), requested)
   const canvas = page.locator('canvas[data-preview]')
   await page.locator('input[accept=".zip"]').setInputFiles({
@@ -85,6 +91,11 @@ try {
   await check('Edit', edited)
   await page.getByTitle('Undo', { exact: true }).click()
   await check('Undo', original)
+  await settings.click()
+  await page.getByRole('button', { name: 'Stop preview' }).click()
+  await expect(page.getByRole('button', { name: 'Start preview' })).toBeEnabled({ timeout: 10000 })
+  await close.click()
+  await expect(page.getByText('Android preview', { exact: true })).toBeHidden()
 } finally {
   await studio.close()
   rmSync(temp, { recursive: true, force: true })

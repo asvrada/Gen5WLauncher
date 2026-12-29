@@ -158,6 +158,10 @@ async function smoke(app: ElectronApplication) {
   assert.ok(settings.x >= exportButton.x + exportButton.width, 'Expected Settings to the right of Export')
   await button('Settings').click()
   await dialog.getByRole('heading', { name: 'Settings' }).click()
+  await expect(button('Start preview')).toBeEnabled()
+  await dialog.getByText('Setup requirements').click()
+  await expect(dialog.getByText(/Android SDK Platform-Tools/)).toBeVisible()
+  await expect(dialog.getByText(executablePath ? /includes the preview APK/ : /Install JDK 17/)).toBeVisible()
   await expect(dialog).toBeVisible()
   await page.mouse.click(4, 4)
   await preview('Obsidian Circuit EV')
@@ -338,6 +342,14 @@ try {
   await toggleCli(app, true)
   assert.deepEqual(cli(['list']), [])
   console.log('Passed CLI access and empty library check')
+  if (executablePath) {
+    const resources = await app.evaluate(() => process.resourcesPath)
+    assert.deepEqual(
+      readFileSync(join(resources, 'Gen5WPreview.apk')),
+      readFileSync('build/preview/Gen5WPreview.apk'),
+      'Packaged Studio must include the shared preview APK',
+    )
+  }
   await smoke(app)
   if (!process.argv[2]) {
     const destination = folder('Themes')

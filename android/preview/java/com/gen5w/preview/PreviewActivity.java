@@ -61,7 +61,7 @@ public final class PreviewActivity extends Activity implements LayoutEngine.Acti
             display.setScaleX(scale);
             display.setScaleY(scale);
         });
-        message = label("Open the Studio URL printed in the terminal");
+        message = label("Open a project in Gen5W Studio to start previewing.");
         window.addView(message, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         setContentView(window);
 

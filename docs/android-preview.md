@@ -1,46 +1,37 @@
 # Preview a theme on Android
 
-Run Studio beside the launcher's Java renderer on your computer. This optional source-checkout feature works without a car, an OEM framework APK, a NEMESIS installer or a publisher key. The regular Studio app runs without the Android SDK.
+Open **Settings → Android preview** to mirror your theme to the launcher's Java renderer on an Android emulator. Ordinary Studio editing and export work without Android tools.
 
-## First run
+## Set up a downloaded Studio app
 
-1. Install Node.js 22.14 or newer and JDK 17 or newer. Put the JDK tools on your PATH or set `JAVA_HOME`.
-2. In Android Studio's [SDK Manager](https://developer.android.com/studio/intro/update#sdk-manager), install Android SDK Platform 35, Build Tools 35.0.0, Platform Tools and Android Emulator. Set `ANDROID_HOME` to the SDK directory. The script also accepts `ANDROID_SDK_ROOT` or a project-local SDK at `.build-tools/android-sdk`. Compilation requires Platform 28 or newer.
-3. In [Device Manager](https://developer.android.com/studio/run/managing-avds), create a virtual device named **Gen5W** with a stock Android 9 (API 28) or newer image for your CPU. For a close match, use a landscape 1920 × 720 display at 160 dpi. A regular phone or tablet emulator also works. The preview fits the whole dashboard without stretching it.
-4. Quit Studio. From the repository root, run
+Studio includes the preview APK. You can skip installing a JDK, Android SDK Build Tools, OEM resources and signing keys.
 
-   ```sh
-   npm ci
-   npm run preview:android
-   ```
+1. Install [Android Studio](https://developer.android.com/studio). In [SDK Manager](https://developer.android.com/studio/intro/update), open **SDK Tools** and install **Android SDK Platform-Tools** and **Android Emulator**.
+2. In [Device Manager](https://developer.android.com/studio/run/managing-avds), create a virtual device with an Android 9 (API 28) or newer system image matching your CPU. A landscape display at 1920 × 720 and 160 dpi is closest to the car. Other screen sizes work with letterboxing.
+3. Name the device **Gen5W** for automatic startup. Otherwise, start it in Device Manager first and wait for Android to boot.
+4. Open Studio and click the gear on the start screen or editor toolbar. Start Android preview in Settings. Open a project or choose **Start with template**. Change a color, select a different page or try Undo to check the connection.
 
-The command builds the debug APK, installs it on the emulator, and opens Studio. Open a theme folder or choose **Start with template**. Look for **Android preview** above the canvas.
+Only one preview can run at a time across Studio profiles. Stop the preview in Settings before starting it in another window. Stopping ends the preview activity. You can keep the emulator open for the next session.
 
-Drag a layer, change a page, or adjust **Sensors**. The emulator shows your changes, including unsaved edits and undo. Studio uses your usual project folders and saves changes there automatically.
+## Troubleshooting
 
-Quit Studio to stop the preview activity. You can keep the emulator open between sessions. Run `npm start` for regular editing.
+- **SDK missing**. Studio checks the standard Android Studio SDK location. For a custom installation, set [`ANDROID_HOME`](https://developer.android.com/tools/variables) to the absolute SDK directory shown in SDK Manager and restart Studio with that environment. The SDK directory contains `platform-tools`.
+- **No emulator**. Check that Device Manager shows a running virtual device. Studio refuses physical devices. If several emulators are running, close the extras or set `ANDROID_SERIAL` to the desired serial from `adb devices` before launching Studio.
+- **Signature mismatch**. Another build may have signed the preview with a different debug key. On the emulator, uninstall **Gen5W Studio Preview**, then retry. This removes its cached data on the emulator. Studio keeps the project folder on your computer.
 
-## Choosing an emulator
+## Run from a source checkout
 
-With no running emulator, the command starts the virtual device named `Gen5W`. If you have a differently named device, start it in Device Manager first. A single running emulator is selected automatically. To choose between multiple emulators, use the serial from `adb devices` or set `ANDROID_SERIAL`.
+Install Node.js 22.14 or later, JDK 17 or later, Android SDK Platform 35 and Build Tools 35.0.0 in addition to the emulator tools. Set `JAVA_HOME` or put JDK tools on `PATH`. Set `ANDROID_HOME` to the SDK directory. The project also accepts a local SDK at `.build-tools/android-sdk`.
 
-```sh
-npm run preview:android -- emulator-5554
-```
-
-The command rejects physical devices. If you closed the preview with Android's Back button, reopen it on the same emulator while Studio is running.
-
-```sh
-adb -s emulator-5554 shell am start -n com.gen5w.preview/.PreviewActivity
-```
+Run `npm ci` and `npm start`, then use Settings. Studio compiles the APK when preview starts. For automatic startup, run `npm run preview:android` instead of `npm start`. To choose a specific emulator, run `npm run preview:android -- emulator-5554`.
 
 ## What the preview shows
 
 The separate debug app uses the launcher's `LayoutEngine`, `BackgroundHostView` and `AssetResolver`. It draws at 1920 × 720, reserving 90 pixels for a placeholder when the theme enables the system bar. Studio supplies simulated data. Page navigation works locally. Vehicle commands, other app launches, live album art, service overlays and the actual OEM system bar are outside this preview. Fonts and graphics can differ between a modern Android image and a KitKat head unit.
 
-Sync is one-way. Studio sends the active layout, page selections and readings via ADB to the app's private storage. Switching packs or importing assets also sends a theme ZIP. The preview app needs no network permission. Its last copy remains on the virtual device. To remove the app and its copy, run `adb -s emulator-5554 uninstall com.gen5w.preview`. This also resolves a signing mismatch if another checkout installed the app with a different preview key.
+Sync is one-way. Studio sends the active layout, page selections and readings via ADB to the app's private storage. Switching packs or importing assets also sends a theme ZIP. The preview app needs no network permission. Its last copy remains on the virtual device. To remove the app and its copy, run `adb -s emulator-5554 uninstall com.gen5w.preview`.
 
-The command builds `build/preview/Gen5WPreview.apk` with a locally generated debug key under `keys/development/`. The car APK and release ZIPs do not include this activity.
+`npm run build:preview-apk` writes `build/preview/Gen5WPreview.apk` using a locally generated debug key under `keys/development/`. The car APK and NEMESIS packages exclude the preview activity.
 
 ## Verify the live connection
 

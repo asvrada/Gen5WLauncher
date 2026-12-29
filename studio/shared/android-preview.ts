@@ -7,3 +7,9 @@ export type AndroidPreview = {
   telemetry: Record<string, string>
   pages: Record<string, number>
 }
+
+export type PreviewStatus = { packaged: boolean } & (
+  | { phase: 'idle' | 'starting' | 'stopping' }
+  | { phase: 'running'; serial: string }
+  | { phase: 'error'; message: string }
+)

@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { unzipSync } from 'fflate'
 import { createStudio } from '../../studio/backend/app.ts'
-import { emulatorSerial, previewSession } from '../../scripts/android/preview-session.ts'
+import { emulatorSerial, previewSession, type PreviewDevice } from '../../scripts/android/preview-session.ts'
 import type { AndroidPreview } from '../../studio/shared/android-preview.ts'
 import { androidTelemetry } from '../../studio/frontend/preview/android.tsx'
 import { sensors } from '../../studio/frontend/preview/telemetry.ts'
@@ -22,7 +22,7 @@ test('preview targets only an explicitly selected or sole online emulator', () =
   assert.equal(emulatorSerial(two, 'emulator-5558'), 'emulator-5558')
 })
 
-function fixture(t: TestContext, publish?: Parameters<typeof previewSession>[0]) {
+function fixture(t: TestContext, publish?: PreviewDevice['publish']) {
   const root = mkdtempSync(join(tmpdir(), 'studio-preview-'))
   const app = createStudio(
     join(root, 'library'),
@@ -31,7 +31,13 @@ function fixture(t: TestContext, publish?: Parameters<typeof previewSession>[0])
       openFolder: async () => assert.fail('Preview must not launch the file manager'),
       chooseFolder: async () => mkdtempSync(join(root, 'project-')),
     },
-    publish && previewSession(publish),
+    publish &&
+      previewSession({
+        autoStart: true,
+        packaged: false,
+        lockFile: join(root, 'preview.sqlite'),
+        launch: async () => ({ serial: 'emulator-5554', publish, stop: async () => {} }),
+      }),
   )
   t.after(async () => {
     await app.close()
@@ -61,7 +67,7 @@ test('preview sends display units for climate, media and fuel economy without mu
   assert.equal(paused['climate.driver_temp'], '22')
 })
 
-test('preview is unavailable in normal Studio', async (t) => {
+test('preview is unavailable without a desktop session', async (t) => {
   const { post, pack } = fixture(t)
   assert.equal((await post(await pack())).statusCode, 404)
 })
@@ -118,4 +124,112 @@ test('preview coalesces updates while an asset transfer is in flight', async (t)
   )
   assert.deepEqual(await Promise.all(requests), [200, 200, 200])
   assert.deepEqual(revisions, ['30'])
+})
+
+test('stopping during an asset transfer cancels the upload without reporting an error', async (t) => {
+  const { app, post, pack } = fixture(t, async () => {
+    await app.inject({ method: 'PUT', url: '/api/settings/android', payload: { enabled: false } })
+    throw new Error('Aborted')
+  })
+  assert.equal((await post(await pack())).statusCode, 200)
+  assert.equal((await app.inject('/api/settings/android')).json().phase, 'idle')
+})
+
+test('only one preview starts across profiles, and stop, failed start and quit release it', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'preview-lock-'))
+  const lockFile = join(dir, 'session.sqlite')
+  let finishStart!: () => void
+  let finishStop!: () => void
+  const starting = new Promise<void>((resolve) => {
+    finishStart = resolve
+  })
+  const stopping = new Promise<void>((resolve) => {
+    finishStop = resolve
+  })
+  let launches = 0
+  let stops = 0
+  const session = previewSession({
+    packaged: true,
+    lockFile,
+    async launch() {
+      launches++
+      await starting
+      if (launches === 2) throw Error('SDK missing')
+      return {
+        serial: 'emulator-5554',
+        publish: async () => {},
+        async stop() {
+          stops++
+          await stopping
+        },
+      }
+    },
+  })
+  function profile(name: string) {
+    const app = createStudio(join(dir, name), undefined, session)
+    const status = async (enabled?: boolean) =>
+      (
+        await app.inject({
+          method: enabled === undefined ? 'GET' : 'PUT',
+          url: '/api/settings/android',
+          payload: enabled === undefined ? undefined : { enabled },
+        })
+      ).json()
+    return { app, status }
+  }
+  const a = profile('one')
+  const b = profile('two')
+  t.after(async () => {
+    finishStart()
+    finishStop()
+    await Promise.all([a.app.close(), b.app.close()])
+    rmSync(dir, { recursive: true, force: true })
+  })
+  assert.deepEqual(await a.status(), { phase: 'idle', packaged: true })
+  await Promise.all([a.status(true), a.status(true)])
+  assert.equal((await a.status()).phase, 'starting')
+  assert.match((await b.status(true)).message, /already in use/)
+  assert.equal(launches, 1)
+  finishStart()
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  assert.equal((await a.status()).serial, 'emulator-5554')
+  await a.status(true)
+  assert.equal(launches, 1)
+  await a.status(false)
+  assert.equal((await a.status()).phase, 'stopping')
+  assert.match((await b.status(true)).message, /already in use/)
+  finishStop()
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  assert.equal((await a.status()).phase, 'idle')
+  await b.status(true)
+  assert.equal((await b.status()).message, 'SDK missing')
+  await b.status(true)
+  assert.equal((await b.status()).phase, 'running')
+  await b.app.close()
+  assert.equal(stops, 2)
+  await a.status(true)
+  assert.equal((await a.status()).phase, 'running')
+})
+
+test('closing Studio cancels preview startup before releasing the session', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'preview-cancel-'))
+  let cancelled = false
+  const session = previewSession({
+    autoStart: true,
+    packaged: false,
+    lockFile: join(dir, 'lock.sqlite'),
+    launch: async (signal) => {
+      return new Promise((_, reject) =>
+        signal.addEventListener('abort', () => {
+          cancelled = true
+          reject(signal.reason)
+        }),
+      )
+    },
+  })
+  const app = createStudio(dir, undefined, session)
+  await app.ready()
+  await app.close()
+  assert.equal(cancelled, true)
+  rmSync(dir, { recursive: true, force: true })
 })

@@ -205,7 +205,7 @@ function Stage({ s }: { s: Studio }) {
         <div className="artboard" style={{ width: zoom + '%' }}>
           <div className="row caption">
             <span className="truncate">{t.name}</span>
-            {import.meta.env.MODE === 'android-preview' && (
+            {s.android?.phase === 'running' && (
               <span className="text-sky-400" title="Edits are sent to the Android emulator">
                 Android preview
               </span>
@@ -216,7 +216,7 @@ function Stage({ s }: { s: Studio }) {
           </div>
           <Preview
             key={s.pack!.key}
-            packKey={s.pack!.key}
+            packKey={s.android?.phase === 'running' ? s.pack!.key : undefined}
             notify={s.notify}
             theme={t}
             assets={s.pack!.assets}
