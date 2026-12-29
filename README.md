@@ -47,7 +47,7 @@ For a live preview using the launcher's Android renderer, open **Settings → An
 2. Select the text in **Title**, click **{}** and search for `speed`. Choose **Vehicle Speed (Uses Theme Unit)**. Studio inserts `{speed}` where the text was selected.
 3. Open **Sensors** above the canvas and set **Vehicle Speed (Uses Theme Unit)** to `100`. The preview shows `100 km/h` or `62 mph`, depending on the theme. The launcher uses the car's reading.
 
-You can combine readings in the same field, such as `Speed {speed} • Battery {hv.soc}`. For a ring or progress bar, open **Telemetry** and click the current sensor to change the reading, range and unit together.
+You can combine readings in the same field, such as `Speed {speed} • Battery {hv.soc}`. For a ring or progress bar, open **Data source** and click the current sensor to change the reading, range and unit together.
 
 ### Edit a theme with an AI agent
 

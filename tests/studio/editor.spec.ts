@@ -270,7 +270,7 @@ test('bind a gauge to a sensor with defaults and undo the entire change', async 
   await openShortcutLayer(page)
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await page.getByRole('button', { name: 'progress bar' }).click()
-  await page.getByText('Telemetry', { exact: true }).click()
+  await page.getByText('Data source', { exact: true }).click()
   const browse = page.getByRole('button', { name: 'Choose sensor' })
   const dialog = page.getByRole('dialog', { name: 'Choose sensor' })
   const unit = page.getByLabel('Unit', { exact: true })
