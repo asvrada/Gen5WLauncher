@@ -143,6 +143,19 @@ async function openPreview(page: Page, layout: { name: string }, assets: Record<
   return canvas
 }
 
+test('undo and redo while an Inspector dropdown has focus', async ({ page }) => {
+  const layout = { name: 'Dropdown history', root: { id: 'root', layout: 'freeform', children: [] } }
+  await openPreview(page, layout, {})
+  const dropdown = page.getByRole('combobox', { name: 'Layout', exact: true })
+  await dropdown.focus()
+  await dropdown.selectOption('grid')
+  await expect(dropdown).toBeFocused()
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(dropdown).toHaveValue('freeform')
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await expect(dropdown).toHaveValue('grid')
+})
+
 test('edit bounds and reset layer alignment without changing text styling', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 })
   const layout = {
