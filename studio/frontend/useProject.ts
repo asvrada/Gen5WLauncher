@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Theme } from '../shared/model.ts'
 import { api, importFiles, type Entry, type Pack } from './api.ts'
 import { validate } from './tree.ts'
-import type { Dialog } from './useStudio.ts'
+import type { Dialog } from './Dialogs.tsx'
 import { useProjectUpdates } from './useProjectUpdates.ts'
 
 type ProjectOptions = {

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import {
   AlignStartVertical,
   AlignCenterVertical,
@@ -6,7 +6,9 @@ import {
   AlignStartHorizontal,
   AlignCenterHorizontal,
   AlignEndHorizontal,
+  Braces,
   ChevronRight,
+  Gauge,
   LayoutGrid,
   Layers,
   type LucideIcon,
@@ -14,6 +16,7 @@ import {
 import type { LayoutNode, Theme } from '../shared/model.ts'
 import { panelProperties, themeGroups, widgetProperties, type Section } from './inspectorGroups.ts'
 import c from './presets.ts'
+import type { ValueTarget } from './useStudio.ts'
 import { animationFolders } from './preview/media.ts'
 import {
   find,
@@ -78,6 +81,89 @@ const label = (k: string) =>
     .replace(/([A-Z])/g, ' $1')
     .replace(/^./, (a) => a.toUpperCase())
     .replace(/ Px$/, ' (px)')
+
+type DynamicField = Exclude<ValueTarget['field'], 'telemetryKey'>
+const textWidgets = ['text', 'sensor', 'label', 'action_pill', 'tile']
+const dynamicWidgets: Record<DynamicField, string[]> = {
+  title: [...textWidgets, 'progress_bar'],
+  subtitle: textWidgets,
+  badgeText: ['tile'],
+}
+
+function BrowseButton({
+  icon: Icon,
+  label,
+  value,
+  onClick,
+}: {
+  icon: LucideIcon
+  label: string
+  value?: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      className="browse-catalog"
+      aria-label={label}
+      aria-haspopup="dialog"
+      title={value || label}
+      onClick={onClick}
+    >
+      <Icon aria-hidden />
+      <span className="truncate">{value || label}</span>
+      <ChevronRight className="ml-auto" aria-hidden />
+    </button>
+  )
+}
+
+function DynamicTextField({
+  name,
+  value,
+  set,
+  browseValues,
+}: {
+  name: DynamicField
+  value: string
+  set: (text: string) => void
+  browseValues: (target: ValueTarget) => void
+}) {
+  const id = useId()
+  const input = useRef<HTMLInputElement>(null)
+  const visited = useRef(false)
+  const title = 'Insert dynamic value in ' + label(name)
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label(name)}</label>
+      <div className="flex items-center gap-1">
+        <input
+          id={id}
+          ref={input}
+          value={value}
+          placeholder="Default"
+          onFocus={() => {
+            visited.current = true
+          }}
+          onChange={(e) => set(e.target.value)}
+        />
+        <button
+          className="insert-value"
+          title={title}
+          aria-label={title}
+          aria-haspopup="dialog"
+          onClick={() => {
+            const field = input.current!
+            const start = visited.current ? field.selectionStart! : value.length
+            const end = visited.current ? field.selectionEnd! : value.length
+            browseValues({ field: name, input: field, start, end })
+          }}
+        >
+          <Braces aria-hidden />
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function Field({
   name,
   value,
@@ -219,6 +305,7 @@ export function Inspector({
   select,
   showTheme,
   browsePresets,
+  browseValues,
 }: {
   theme: Theme
   node: LayoutNode
@@ -227,6 +314,7 @@ export function Inspector({
   select: (id: string) => void
   showTheme: boolean
   browsePresets: () => void
+  browseValues: (target: ValueTarget) => void
 }) {
   const [error, fail] = useState('')
   const container = parent(theme.root, node.id)
@@ -240,6 +328,19 @@ export function Inspector({
     return n[key] ?? {}
   }
   function field(s: Section, name: string) {
+    if (name === 'telemetryKey') {
+      return (
+        <div className="field stacked">
+          <span>Telemetry Key</span>
+          <BrowseButton
+            icon={Gauge}
+            label="Choose sensor"
+            value={node.telemetryKey}
+            onClick={() => browseValues({ field: name })}
+          />
+        </div>
+      )
+    }
     const v = (target(theme, s) as Record<string, Attr>)[name]
     const options =
       name === 'type'
@@ -256,15 +357,13 @@ export function Inspector({
             ]
         : choices[name]
     const suggestions =
-      name === 'telemetryKey'
-        ? c.telemetrySensors.map((t) => t.key).filter(Boolean)
-        : name === 'fontFamily'
-          ? [...c.fontPresets, ...assets.filter((a) => /\.(ttf|otf)$/i.test(a))]
-          : name === 'framesDir'
-            ? animationFolders(assets)
-            : name.endsWith('Asset') || ['icon', 'animIcon'].includes(name)
-              ? assets.filter((a) => !a.startsWith('anim/'))
-              : undefined
+      name === 'fontFamily'
+        ? [...c.fontPresets, ...assets.filter((a) => /\.(ttf|otf)$/i.test(a))]
+        : name === 'framesDir'
+          ? animationFolders(assets)
+          : name.endsWith('Asset') || ['icon', 'animIcon'].includes(name)
+            ? assets.filter((a) => !a.startsWith('anim/'))
+            : undefined
     function change(value: Attr) {
       fail('')
       if (name === 'id' && s === 'layer') {
@@ -287,15 +386,6 @@ export function Inspector({
                     .map((x) => x.trim())
                 : value,
             )
-          if (name === 'telemetryKey') {
-            const sensor = c.telemetrySensors.find((x) => x.key === value)
-            if (sensor)
-              Object.assign(obj, {
-                minValue: sensor.defaultMin,
-                maxValue: sensor.defaultMax,
-                unit: sensor.defaultUnit,
-              })
-          }
           if (name === 'id' && s === 'layer') {
             for (const layer of walk(t.root))
               if (layer.action?.type === 'goto_page' && layer.action.cmd === node.id)
@@ -303,6 +393,21 @@ export function Inspector({
           }
         },
         name === 'id' && s === 'layer' ? String(value) : undefined,
+      )
+    }
+    if (
+      s === 'layer' &&
+      (name === 'title' || name === 'subtitle' || name === 'badgeText') &&
+      dynamicWidgets[name].includes(node.kind ?? 'tile')
+    ) {
+      return (
+        <DynamicTextField
+          key={node.id}
+          name={name}
+          value={node[name] ?? ''}
+          set={change}
+          browseValues={browseValues}
+        />
       )
     }
     return (
@@ -350,11 +455,7 @@ export function Inspector({
           </summary>
           {s === 'action' && (
             <>
-              <button className="browse-presets" aria-haspopup="dialog" onClick={browsePresets}>
-                <LayoutGrid aria-hidden />
-                Browse presets
-                <ChevronRight className="ml-auto" aria-hidden />
-              </button>
+              <BrowseButton icon={LayoutGrid} label="Browse presets" onClick={browsePresets} />
               {node.action?.type === 'launch_search' && (
                 <details>
                   <summary>App search help</summary>

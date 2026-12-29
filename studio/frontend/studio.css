@@ -812,71 +812,71 @@ progress {
     padding: 16px;
   }
 }
-.browse-presets {
+.browse-catalog {
   width: 100%;
   background: #202c3d;
   gap: 9px;
   color: var(--light);
 }
-.browse-presets svg:first-child {
+.browse-catalog svg:first-child {
   color: var(--accent);
 }
-dialog.actionPresets {
+dialog:has(.catalog-browser) {
   width: min(92vw, 1080px);
   height: min(88vh, 780px);
   padding-bottom: 0;
 }
-dialog.actionPresets[open] {
+dialog:has(.catalog-browser)[open] {
   display: flex;
   flex-direction: column;
 }
-dialog.actionPresets fieldset {
+dialog:has(.catalog-browser) fieldset {
   display: flex;
   flex-direction: column;
   min-height: 0;
   flex: 1;
 }
-.preset-search {
+.catalog-search {
   position: relative;
   color: var(--muted);
   margin-bottom: 16px;
 }
-.preset-search svg {
+.catalog-search svg {
   position: absolute;
   left: 12px;
   pointer-events: none;
 }
-.preset-search input:not([hidden]) {
+.catalog-search input:not([hidden]) {
   padding: 9px 100px 9px 38px;
   font-size: 13px;
 }
-.preset-search span {
+.catalog-search span {
   position: absolute;
   right: 12px;
   pointer-events: none;
   font-size: 12px;
 }
-.preset-browser {
+.catalog-browser {
   display: grid;
   grid-template-columns: clamp(214px, 23vw, 264px) minmax(0, 1fr);
   min-height: 0;
   flex: 1;
   border-top: 1px solid var(--line);
 }
-.preset-browser nav,
-.preset-results {
+.catalog-browser nav,
+.catalog-results {
   overflow: auto;
   overscroll-behavior: contain;
   padding: 16px 10px 20px 0;
 }
-.preset-browser nav {
+.catalog-browser nav {
   border-right: 1px solid var(--line);
 }
-.preset-browser button {
+.catalog-browser button {
   white-space: normal;
   text-align: left;
 }
-.preset-browser nav button {
+.catalog-browser nav button {
   width: 100%;
   justify-content: space-between;
   background: transparent;
@@ -884,39 +884,39 @@ dialog.actionPresets fieldset {
   padding: 8px 10px;
   margin-bottom: 2px;
 }
-.preset-browser nav button span {
+.catalog-browser nav button span {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   opacity: 0.7;
 }
-.preset-browser nav button[aria-pressed='true'] {
+.catalog-browser nav button[aria-pressed='true'] {
   color: var(--accent);
   background: #143831;
 }
-.preset-browser nav h3 {
+.catalog-browser nav h3 {
   font-size: 11px;
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--muted);
   margin: 14px 10px 6px;
 }
-.preset-results {
+.catalog-results {
   padding-left: 20px;
   margin-right: -10px;
 }
-.preset-results h3 {
+.catalog-results h3 {
   margin: 0 0 10px;
   font-size: 14px;
 }
-.preset-results > div + div {
+.catalog-results > div + div {
   margin-top: 22px;
 }
-.preset-grid {
+.catalog-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
   gap: 8px;
 }
-dialog .preset-grid button {
+dialog .catalog-grid button {
   background: #1c2737;
   border: 1px solid #2b394b;
   justify-content: flex-start;
@@ -927,7 +927,7 @@ dialog .preset-grid button {
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.preset-grid button > svg:first-child {
+.catalog-grid button > svg:first-child {
   box-sizing: content-box;
   width: 18px;
   height: 18px;
@@ -936,28 +936,53 @@ dialog .preset-grid button {
   background: #26374e;
   border-radius: 8px;
 }
-.preset-grid code {
+.catalog-grid code {
   display: block;
   margin-top: 4px;
   font-size: 11px;
   color: var(--muted);
 }
-.preset-grid button[aria-current='true'] {
+.catalog-grid button[aria-current='true'] {
   border-color: var(--accent);
   background: #143831;
 }
-.preset-grid button[aria-current='true'] svg {
+.catalog-grid button[aria-current='true'] svg {
   color: var(--accent);
 }
-.preset-browser button:focus-visible {
+.catalog-browser button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-.preset-empty {
+.catalog-empty {
   display: grid;
   justify-items: center;
   align-content: center;
   height: 100%;
   gap: 12px;
   color: var(--muted);
+}
+.property-section .insert-value {
+  color: var(--accent);
+  background: #202c3d;
+  padding: 7px;
+}
+.dynamicValues .catalog-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+}
+.reading {
+  margin-left: auto;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  max-width: 40%;
+  text-align: right;
+}
+.sensor-footer {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+.sensor-footer input:not([hidden]) {
+  max-width: 210px;
 }

@@ -114,6 +114,28 @@ test('rename a nested widget without changing its parent, then break it into edi
   expect(tree.children.at(-1)).toMatchObject({ id: 'music_button', type: 'panel' })
 })
 
+test('a save finishing after New opens keeps its confirmation out of the dialog', async ({ page }) => {
+  await openShortcutLayer(page)
+  let finishSave: () => void
+  const pending = new Promise<void>((resolve) => {
+    finishSave = resolve
+  })
+  await page.route('**/api/packs/*', async (route) => {
+    if (route.request().method() === 'PUT') await pending
+    await route.continue()
+  })
+  const saving = page.waitForRequest((request) => request.method() === 'PUT')
+  await page.getByLabel('Title', { exact: true }).fill('Trip')
+  await page.getByTitle('Save locally').click()
+  await saving
+  await page.getByTitle('New theme', { exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'New theme' })
+  await expect(dialog.locator('progress')).toBeVisible()
+  finishSave!()
+  await expect(dialog.locator('progress')).toBeHidden()
+  expect(await dialog.getByText('Saved locally').count()).toBe(0)
+})
+
 test('idle edits persist to the local library', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('canvas')).toBeVisible()
@@ -209,6 +231,95 @@ test('an action preset applies its defaults to the selected layer in one undo st
   await page.keyboard.press('ControlOrMeta+z')
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('EV')
   await expect(page.getByTitle('Undo', { exact: true })).toBeDisabled()
+})
+
+test('insert dynamic values at the text selection and preview simulated readings', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 })
+  await openShortcutLayer(page)
+  await page.getByTitle('Simulate vehicle data').click()
+  await page.getByPlaceholder('speed', { exact: true }).fill('100')
+  await page.getByLabel('Close', { exact: true }).click()
+  const title = page.getByLabel('Title', { exact: true })
+  const insert = page.getByRole('button', { name: 'Insert dynamic value in Title' })
+  const dialog = page.getByRole('dialog', { name: 'Insert dynamic value' })
+  const search = dialog.getByLabel('Search sensors')
+  await insert.click()
+  await expect(search).toBeFocused()
+  await expect(dialog.getByText('{media.art}')).toHaveCount(0)
+  await dialog.getByRole('button', { name: /Climate & HVAC/ }).click()
+  await search.fill('gear_speed')
+  await dialog.getByRole('button', { name: 'Reset filters' }).click()
+  await search.fill('speed')
+  await expect(dialog.getByText('{odometer}')).toHaveCount(0)
+  await expect(dialog.getByText('{speed}')).toBeVisible()
+  await search.fill('pedals')
+  await expect(dialog.getByText('{speed}')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(insert).toBeFocused()
+  await expect(page.getByTitle('Undo', { exact: true })).toBeDisabled()
+  await title.fill('Before old after')
+  await title.evaluate((input: HTMLInputElement) => input.setSelectionRange(7, 10))
+  await insert.click()
+  await search.fill('SPEED_MPH')
+  const mph = dialog.getByRole('button', { name: /Vehicle Speed.*speed_mph/ })
+  await expect(mph).toContainText('62 mph')
+  await search.press('ArrowDown')
+  await expect(mph).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(title).toBeFocused()
+  await expect(title).toHaveValue('Before {speed_mph} after')
+  await title.press('ControlOrMeta+z')
+  await expect(title).toHaveValue('Before old after')
+  await title.press('ControlOrMeta+y')
+  await expect(title).toHaveValue('Before {speed_mph} after')
+  await title.press('Home')
+  await insert.click()
+  await dialog.getByText('{hv.soc}', { exact: true }).click()
+  await expect(title).toBeFocused()
+  await page.keyboard.type(' ')
+  await expect(title).toHaveValue('{hv.soc} Before {speed_mph} after')
+  await page.getByText('Content', { exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Insert dynamic value in Badge Text' })).toHaveCount(0)
+  await page.getByLabel('Kind', { exact: true }).selectOption('tile')
+  for (const name of ['Subtitle', 'Badge Text']) {
+    await page.getByRole('button', { name: 'Insert dynamic value in ' + name }).click()
+    await dialog.getByText('{hv.range}', { exact: true }).click()
+    await expect(page.getByLabel(name, { exact: true })).toHaveValue('{hv.range}')
+  }
+})
+
+test('bind a gauge to a sensor with defaults and undo the entire change', async ({ page }) => {
+  await openShortcutLayer(page)
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.getByRole('button', { name: 'progress bar' }).click()
+  await page.getByText('Data source', { exact: true }).click()
+  const browse = page.getByRole('button', { name: 'Choose sensor' })
+  const dialog = page.getByRole('dialog', { name: 'Choose sensor' })
+  const unit = page.getByLabel('Unit', { exact: true })
+  const max = page.getByLabel('Max Value')
+  await browse.click()
+  await expect(dialog.getByText('media.art', { exact: true })).toHaveCount(0)
+  await dialog.getByText('speed_kmh', { exact: true }).click()
+  await expect(browse).toHaveText('speed_kmh')
+  await expect(max).toHaveValue('180')
+  await expect(unit).toHaveValue('km/h')
+  await page.getByTitle('Undo', { exact: true }).click()
+  await expect(browse).toHaveText('hv.soc')
+  await expect(max).toHaveValue('100')
+  await expect(unit).toHaveValue('%')
+  await browse.click()
+  await dialog.getByLabel('Custom sensor key').fill('custom.rpm')
+  await dialog.getByRole('button', { name: 'Use key' }).click()
+  await expect(browse).toHaveText('custom.rpm')
+  await browse.click()
+  await dialog.getByRole('button', { name: 'Clear binding' }).click()
+  await expect(browse).toHaveText('Choose sensor')
+  await page.getByLabel('Kind', { exact: true }).selectOption('soc_ring')
+  await expect(page.getByRole('button', { name: /Insert dynamic value/ })).toHaveCount(0)
+  await page.getByLabel('Kind', { exact: true }).selectOption('image')
+  await browse.click()
+  await dialog.getByText('media.art', { exact: true }).click()
+  await expect(browse).toHaveText('media.art')
 })
 
 test('Inspector fields use the same undo and redo history as the toolbar', async ({ page }) => {
@@ -545,6 +656,22 @@ test('pager tabs and canvas stay together after moving and removing pages', asyn
   await check('Apps', [0, 0, 255])
   await page.getByTitle('Redo', { exact: true }).click()
   await check('Power', [0, 255, 0])
+})
+
+test('asset import confirmation stays in Assets', async ({ page }) => {
+  await openShortcutLayer(page)
+  await page.getByRole('button', { name: 'Assets', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Assets' })
+  await dialog.locator('input[type=file]').setInputFiles({
+    name: 'sample.png',
+    mimeType: 'image/png',
+    buffer: await swatch('#ff0000'),
+  })
+  await dialog.getByRole('button', { name: 'Import asset' }).click()
+  await expect(dialog.getByRole('status')).toHaveText(/Added .*sample.*png/)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  expect(await page.getByRole('status').count()).toBe(0)
 })
 
 test('Assets shows SVG icons and the first frame of each animation', async ({ page }) => {

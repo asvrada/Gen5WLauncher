@@ -1,28 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 import { produce } from 'immer'
 import type { LayoutNode } from '../shared/model.ts'
+import type { Dialog } from './Dialogs.tsx'
 import { accepts, find, insert, move, parent, replaceLayer, reveal, copyNode } from './tree.ts'
 import { useAndroidPreview } from './useAndroidPreview.ts'
 import { useEditorHistory } from './useEditorHistory.ts'
 import { useProject } from './useProject.ts'
 import { useShortcuts } from './useShortcuts.ts'
 
-export type Dialog =
-  | 'welcome'
-  | 'settings'
-  | 'library'
-  | 'new'
-  | 'add'
-  | 'actionPresets'
-  | 'export'
-  | 'assets'
-  | 'store'
-  | 'json'
-  | 'ai'
-  | 'news'
-  | 'simulation'
-  | 'saveAs'
+export type ValueTarget =
+  | { field: 'telemetryKey' }
+  | { field: 'title' | 'subtitle' | 'badgeText'; input: HTMLInputElement; start: number; end: number }
+
 type Activity = 'working' | 'switching'
 export type Studio = ReturnType<typeof useStudio>
 
@@ -32,8 +22,11 @@ function action(enabled: boolean, onClick: () => void) {
 
 export function useStudio() {
   const full = useLocation().pathname === '/preview'
-  const [dialog, open] = useState<Dialog>()
-  const [notice, notify] = useState('')
+  const [activeDialog, open] = useState<Exclude<Dialog, 'dynamicValues'> | ValueTarget>()
+  const dialog: Dialog | undefined = typeof activeDialog === 'object' ? 'dynamicValues' : activeDialog
+  const valueTarget = typeof activeDialog === 'object' ? activeDialog : undefined
+  const [notice, setNotice] = useState<{ message: string; dialog?: Dialog }>()
+  const notify = useCallback((message: string) => setNotice({ message }), [])
   const [error, fail] = useState('')
   const [activity, lock] = useState<Activity>()
   const busy = activity !== undefined
@@ -46,7 +39,7 @@ export function useStudio() {
   const project = useProject({
     theme,
     applyLayout(layout) {
-      if (dialog === 'actionPresets' && node && !find(layout.root, node.id)) open(undefined)
+      if (valueTarget || (dialog === 'actionPresets' && node && !find(layout.root, node.id))) open(undefined)
       applyLayout(layout)
     },
     dialog,
@@ -69,7 +62,7 @@ export function useStudio() {
     running.current = true
     lock(activity)
     fail('')
-    notify('')
+    setNotice(undefined)
     try {
       await task()
     } catch (e) {
@@ -82,9 +75,13 @@ export function useStudio() {
   }
   useEffect(() => {
     if (!notice) return
-    const id = setTimeout(() => notify(''), 4000)
+    if (notice.dialog !== dialog) {
+      setNotice(undefined)
+      return
+    }
+    const id = setTimeout(() => setNotice(undefined), 4000)
     return () => clearTimeout(id)
-  }, [notice])
+  }, [notice, dialog])
 
   function add(item: LayoutNode, duplicate = false) {
     if (!theme || !node) return
@@ -149,11 +146,13 @@ export function useStudio() {
     ...preview,
     ...editor,
     dialog,
+    valueTarget,
     open,
     error,
     fail,
-    notice,
+    notice: notice?.dialog === dialog ? notice?.message : undefined,
     notify,
+    notifyDialog: (message: string) => setNotice({ message, dialog }),
     busy,
     switching: activity === 'switching',
     switchProject: (task: () => Promise<unknown>) => run(task, 'switching'),
