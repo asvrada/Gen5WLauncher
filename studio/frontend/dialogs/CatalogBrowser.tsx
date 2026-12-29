@@ -1,31 +1,52 @@
-import { Fragment, useRef, useState, type ReactNode } from 'react'
-import { Search, SearchX, type LucideIcon } from 'lucide-react'
+import { Fragment, useRef, useState } from 'react'
+import { Check, Search, SearchX, type LucideIcon } from 'lucide-react'
 
-type Group<T> = { name: string; items: T[]; live?: boolean; icon?: LucideIcon }
+type Entry = { isHeader: boolean; display: string }
+type Category = { name: string; icon?: LucideIcon; section?: string }
+type Group<T> = Category & { items: T[] }
 
-export function CatalogBrowser<T>({
+export function groupCatalog<T extends Entry>(entries: T[], category: (name: string) => Category) {
+  const groups: Group<T>[] = []
+  let group: Group<T> = { name: '', items: [] }
+  for (const entry of entries) {
+    if (entry.isHeader) {
+      if (group.items.length) groups.push(group)
+      group = { ...category(entry.display.replace(/─/g, '').trim()), items: [] }
+    } else group.items.push(entry)
+  }
+  if (group.items.length) groups.push(group)
+  return groups
+}
+
+type Option = { code: string; current: boolean; icon?: LucideIcon; reading?: string }
+
+export function CatalogBrowser<T extends Entry>({
   item,
   groups,
   placeholder,
   keywords,
-  render,
+  searchCategories = false,
+  option,
+  onChoose,
 }: {
-  item: 'sensor' | 'preset'
+  item: string
   groups: Group<T>[]
   placeholder: string
   keywords: (entry: T) => string[]
-  render: (entry: T) => ReactNode
+  searchCategories?: boolean
+  option: (entry: T) => Option
+  onChoose: (entry: T) => void
 }) {
-  const label = item === 'preset' ? 'Preset' : 'Sensor'
+  const label = item[0].toUpperCase() + item.slice(1)
   const [query, search] = useState('')
   const [category, select] = useState('')
   const resultList = useRef<HTMLElement>(null)
   const term = query.trim().toLowerCase()
   const matches = groups.map((group) => {
     const items = group.items.filter((entry) =>
-      keywords(entry).some((text) => text.toLowerCase().includes(term)),
+      [entry.display, ...keywords(entry)].some((text) => text.toLowerCase().includes(term)),
     )
-    if (item === 'sensor' && !items.length && group.name.toLowerCase().includes(term)) return group
+    if (searchCategories && !items.length && group.name.toLowerCase().includes(term)) return group
     return { ...group, items }
   })
   const results = matches.filter((group) => group.items.length && (!category || category === group.name))
@@ -49,7 +70,7 @@ export function CatalogBrowser<T>({
 
   return (
     <>
-      <div className="row preset-search">
+      <div className="row catalog-search">
         <Search aria-hidden />
         <input
           ref={(input) => {
@@ -71,14 +92,14 @@ export function CatalogBrowser<T>({
           {count !== 1 && 's'}
         </span>
       </div>
-      <div className="preset-browser">
+      <div className="catalog-browser">
         <nav aria-label={label + ' categories'}>
           {filter('', total)}
           {matches.map(
-            ({ name, live, items, icon }, index) =>
+            ({ name, section, items, icon }, index) =>
               name && (
                 <Fragment key={name}>
-                  {live && !matches[index - 1]?.live && <h3>Live car controls</h3>}
+                  {section && section !== matches[index - 1]?.section && <h3>{section}</h3>}
                   {filter(name, items.length, icon)}
                 </Fragment>
               ),
@@ -86,18 +107,41 @@ export function CatalogBrowser<T>({
         </nav>
         <section
           ref={resultList}
-          className="preset-results"
+          className="catalog-results"
           aria-label={label + 's'}
           key={category + ':' + term}
         >
           {results.map((group) => (
             <div key={group.name}>
               {group.name && <h3>{group.name}</h3>}
-              <div className="preset-grid">{group.items.map(render)}</div>
+              <div className="catalog-grid">
+                {group.items.map((entry) => {
+                  const { code, current, icon: Icon, reading } = option(entry)
+                  return (
+                    <button
+                      key={entry.display + ':' + code}
+                      aria-label={reading === undefined ? entry.display : undefined}
+                      aria-current={current}
+                      onClick={() => onChoose(entry)}
+                    >
+                      {Icon && <Icon aria-hidden />}
+                      <span>
+                        {entry.display}
+                        <code>{code}</code>
+                      </span>
+                      {reading !== undefined ? (
+                        <span className="reading">{reading}</span>
+                      ) : (
+                        current && <Check className="ml-auto" aria-hidden />
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
           ))}
           {!count && (
-            <div className="preset-empty">
+            <div className="catalog-empty">
               <SearchX size={28} aria-hidden />
               <h3>No matching {item}s</h3>
               <button

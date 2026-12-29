@@ -13,11 +13,8 @@ import {
 import catalog from '../presets.ts'
 import { sensors } from '../preview/telemetry.ts'
 import { find } from '../tree.ts'
-import type { Studio, ValueTarget } from '../useStudio.ts'
-import { CatalogBrowser } from './CatalogBrowser.tsx'
-
-type Sensor = (typeof catalog.telemetrySensors)[number]
-type Group = { name: string; icon: LucideIcon; items: Sensor[] }
+import type { Studio } from '../useStudio.ts'
+import { CatalogBrowser, groupCatalog } from './CatalogBrowser.tsx'
 
 const categories: Record<string, [string, LucideIcon]> = {
   'EV BATTERY, RANGE & CHARGING': ['EV battery, range & charging', BatteryCharging],
@@ -30,23 +27,20 @@ const categories: Record<string, [string, LucideIcon]> = {
   'AUDIO, TIRES, 12V & ENERGY DRAW': ['Audio, tires & energy', Volume2],
 }
 
-function groupSensors(includeArtwork: boolean) {
-  const groups: Group[] = []
-  for (const sensor of catalog.telemetrySensors) {
-    if (sensor.isHeader) {
-      const heading = sensor.display.replace(/─/g, '').trim()
-      const [name, icon] = categories[heading] ?? [heading, Gauge]
-      groups.push({ name, icon, items: [] })
-    } else if (sensor.key && (includeArtwork || sensor.key !== 'media.art'))
-      groups[groups.length - 1].items.push(sensor)
-  }
-  return groups
-}
+const imageSensors = groupCatalog(
+  catalog.telemetrySensors.filter((entry) => entry.isHeader || entry.key),
+  (heading) => {
+    const [name, icon] = categories[heading] ?? [heading, Gauge]
+    return { name, icon }
+  },
+)
+const readings = imageSensors.map((group) => ({
+  ...group,
+  items: group.items.filter((sensor) => sensor.key !== 'media.art'),
+}))
 
-const imageSensors = groupSensors(true)
-const readings = groupSensors(false)
-
-export function DynamicValues({ s, target }: { s: Studio; target: ValueTarget }) {
+export function DynamicValues({ s }: { s: Studio }) {
+  const target = s.valueTarget!
   const node = s.node!
   const binding = target.field === 'telemetryKey'
   const image = node.kind === 'image' || node.kind === 'icon' || node.kind === 'album_art'
@@ -86,20 +80,17 @@ export function DynamicValues({ s, target }: { s: Studio; target: ValueTarget })
         item="sensor"
         placeholder="Search by name, sensor key or category"
         groups={binding && image ? imageSensors : readings}
-        keywords={(sensor) => [sensor.display, '{' + sensor.key + '}']}
-        render={({ key, display, defaultUnit }) => {
+        searchCategories
+        keywords={(sensor) => ['{' + sensor.key + '}']}
+        option={({ key, defaultUnit }) => {
           const unit = binding ? defaultUnit : node.telemetryKey === key ? node.unit : undefined
-          const preview = sim.read(key, unit).display
-          return (
-            <button key={key} aria-current={binding && node.telemetryKey === key} onClick={() => choose(key)}>
-              <span>
-                {display}
-                <code>{binding ? key : '{' + key + '}'}</code>
-              </span>
-              <span className="reading">{key === 'media.art' ? 'Image' : preview || '—'}</span>
-            </button>
-          )
+          return {
+            code: binding ? key : '{' + key + '}',
+            current: binding && node.telemetryKey === key,
+            reading: key === 'media.art' ? 'Image' : sim.read(key, unit).display || '—',
+          }
         }}
+        onChoose={(sensor) => choose(sensor.key)}
       />
       <div className="row sensor-footer">
         {binding ? (

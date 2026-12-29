@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 import { produce } from 'immer'
 import type { LayoutNode } from '../shared/model.ts'
+import type { Dialog } from './Dialogs.tsx'
 import { accepts, find, insert, move, parent, replaceLayer, reveal, copyNode } from './tree.ts'
 import { useAndroidPreview } from './useAndroidPreview.ts'
 import { useEditorHistory } from './useEditorHistory.ts'
@@ -12,22 +13,6 @@ export type ValueTarget =
   | { field: 'telemetryKey' }
   | { field: 'title' | 'subtitle' | 'badgeText'; input: HTMLInputElement; start: number; end: number }
 
-export type Dialog =
-  | 'dynamicValues'
-  | 'welcome'
-  | 'settings'
-  | 'library'
-  | 'new'
-  | 'add'
-  | 'actionPresets'
-  | 'export'
-  | 'assets'
-  | 'store'
-  | 'json'
-  | 'ai'
-  | 'news'
-  | 'simulation'
-  | 'saveAs'
 type Activity = 'working' | 'switching'
 export type Studio = ReturnType<typeof useStudio>
 

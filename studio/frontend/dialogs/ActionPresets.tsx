@@ -1,10 +1,8 @@
-import { CatalogBrowser } from './CatalogBrowser.tsx'
 import {
   AppWindow,
   Armchair,
   BatteryCharging,
   Car,
-  Check,
   CircleUser,
   Disc3,
   Fan,
@@ -30,9 +28,9 @@ import {
 import catalog from '../presets.ts'
 import { find } from '../tree.ts'
 import type { Studio } from '../useStudio.ts'
+import { CatalogBrowser, groupCatalog } from './CatalogBrowser.tsx'
 
 type Preset = (typeof catalog.actionPresets)[number]
-type Group = { name: string; live: boolean; items: Preset[] }
 
 const icons: Record<string, LucideIcon> = {
   'icons/apps.svg': LayoutGrid,
@@ -62,25 +60,14 @@ const icons: Record<string, LucideIcon> = {
   'icons/battery.svg': BatteryCharging,
 }
 
-function groupPresets() {
-  const groups: Group[] = [{ name: '', live: false, items: [] }]
-  for (const preset of catalog.actionPresets) {
-    if (!preset.isHeader) {
-      groups[groups.length - 1].items.push(preset)
-      continue
-    }
-    const header = preset.display.replace(/─/g, '').trim()
-    const live = header.startsWith('LIVE CAR CONTROLS')
-    const name = header
-      .replace(/^LIVE CAR CONTROLS — /, '')
-      .toLowerCase()
-      .replace(/\b(ev|ac|hvac)\b/g, (word) => word.toUpperCase())
-      .replace(/^./, (letter) => letter.toUpperCase())
-    groups.push({ name, live, items: [] })
-  }
-  return groups
-}
-const groups = groupPresets()
+const groups = groupCatalog(catalog.actionPresets, (header) => ({
+  section: header.startsWith('LIVE CAR CONTROLS') ? 'Live car controls' : undefined,
+  name: header
+    .replace(/^LIVE CAR CONTROLS — /, '')
+    .toLowerCase()
+    .replace(/\b(ev|ac|hvac)\b/g, (word) => word.toUpperCase())
+    .replace(/^./, (letter) => letter.toUpperCase()),
+}))
 
 export function ActionPresets({ s }: { s: Studio }) {
   const action = s.node?.action
@@ -102,26 +89,13 @@ export function ActionPresets({ s }: { s: Studio }) {
       item="preset"
       placeholder="Search by name, command or type"
       groups={groups}
-      keywords={(preset) => [preset.display, preset.cmd, preset.actionType]}
-      render={(preset) => {
-        const Icon = icons[preset.defaultIcon] ?? LayoutGrid
-        const current = action?.type === preset.actionType && (action.cmd ?? '') === preset.cmd
-        return (
-          <button
-            key={preset.display}
-            aria-label={preset.display}
-            aria-current={current}
-            onClick={() => apply(preset)}
-          >
-            <Icon aria-hidden />
-            <span>
-              {preset.display}
-              <code>{preset.cmd || preset.actionType}</code>
-            </span>
-            {current && <Check className="ml-auto" aria-hidden />}
-          </button>
-        )
-      }}
+      keywords={(preset) => [preset.cmd, preset.actionType]}
+      option={(preset) => ({
+        code: preset.cmd || preset.actionType,
+        icon: icons[preset.defaultIcon] ?? LayoutGrid,
+        current: action?.type === preset.actionType && (action.cmd ?? '') === preset.cmd,
+      })}
+      onChoose={apply}
     />
   )
 }

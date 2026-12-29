@@ -90,6 +90,32 @@ const dynamicWidgets: Record<DynamicField, string[]> = {
   badgeText: ['tile'],
 }
 
+function BrowseButton({
+  icon: Icon,
+  label,
+  value,
+  onClick,
+}: {
+  icon: LucideIcon
+  label: string
+  value?: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      className="browse-catalog"
+      aria-label={label}
+      aria-haspopup="dialog"
+      title={value || label}
+      onClick={onClick}
+    >
+      <Icon aria-hidden />
+      <span className="truncate">{value || label}</span>
+      <ChevronRight className="ml-auto" aria-hidden />
+    </button>
+  )
+}
+
 function DynamicTextField({
   name,
   value,
@@ -306,17 +332,12 @@ export function Inspector({
       return (
         <div className="field stacked">
           <span>Telemetry Key</span>
-          <button
-            className="browse-presets"
-            aria-label="Choose sensor"
-            aria-haspopup="dialog"
-            title={node.telemetryKey || 'Choose sensor'}
+          <BrowseButton
+            icon={Gauge}
+            label="Choose sensor"
+            value={node.telemetryKey}
             onClick={() => browseValues({ field: name })}
-          >
-            <Gauge aria-hidden />
-            <span className="truncate">{node.telemetryKey || 'Choose sensor'}</span>
-            <ChevronRight className="ml-auto" aria-hidden />
-          </button>
+          />
         </div>
       )
     }
@@ -434,11 +455,7 @@ export function Inspector({
           </summary>
           {s === 'action' && (
             <>
-              <button className="browse-presets" aria-haspopup="dialog" onClick={browsePresets}>
-                <LayoutGrid aria-hidden />
-                Browse presets
-                <ChevronRight className="ml-auto" aria-hidden />
-              </button>
+              <BrowseButton icon={LayoutGrid} label="Browse presets" onClick={browsePresets} />
               {node.action?.type === 'launch_search' && (
                 <details>
                   <summary>App search help</summary>
