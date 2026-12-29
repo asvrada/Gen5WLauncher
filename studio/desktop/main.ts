@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { createStudio, type DesktopOptions } from '../backend/app.ts'
-import { listenForCli } from '../backend/cli-socket.ts'
+import { registerCli } from '../backend/cli-socket.ts'
 import { runCli } from '../backend/cli.ts'
 
 const origin = 'studio://app'
@@ -44,7 +44,7 @@ async function registerStudio(win: BrowserWindow, profile: Electron.Session) {
     ([, code]) =>
       "'sha256-" + createHash('sha256').update(code.replace(/\r\n?/g, '\n')).digest('base64') + "'",
   )
-  if (process.argv.includes('--enable-cli')) await listenForCli(studio, app.getPath('userData'))
+  await registerCli(studio, app.getPath('userData'), process.argv.includes('--enable-cli'))
   profile.protocol.handle('studio', async (request) => {
     const { host, pathname, search } = new URL(request.url)
     const source = request.headers.get('origin')

@@ -40,7 +40,7 @@ async function request(profile: string, path = '', method = 'GET', body?: object
     req.on('error', reject)
     req.end(JSON.stringify(body))
   }).catch(() => {
-    throw Error('Cannot reach Studio. Start it with npm start -- --enable-cli.')
+    throw Error('Cannot reach Studio. Open Studio and enable CLI access in Settings.')
   })
   const bytes = await buffer(response)
   if (response.statusCode === 204) throw Error('Folder selection cancelled.')
@@ -109,7 +109,7 @@ async function run([command = 'help', key, ...args]: string[], profile: string) 
       return {
         commands,
         usage:
-          'Start Studio with npm start -- --enable-cli. Choose an empty folder in Studio for create or import. Use the key from list and the latest revision string from get or layers.',
+          'Open Studio and enable CLI access in Settings. Choose an empty folder in Studio for create or import. Use the key from list and the latest revision string from get or layers.',
         patch:
           'Read one JSON object from stdin. Merge objects, replace arrays, and remove properties with null.',
       }

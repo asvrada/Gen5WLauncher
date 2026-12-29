@@ -262,14 +262,14 @@ async function smoke(app: ElectronApplication) {
 }
 
 const profile = folder('profile')
-const launch = (...args: string[]) =>
+const launch = () =>
   _electron.launch({
     executablePath,
     chromiumSandbox: !(process.platform === 'linux' && process.env.CI === 'true'),
-    args: [...(executablePath ? [] : ['.']), '--user-data-dir=' + profile, ...args],
+    args: [...(executablePath ? [] : ['.']), '--user-data-dir=' + profile],
   })
 
-function cli(app: ElectronApplication, args: string[], input = '') {
+function cli(app: ElectronApplication, args: string[], input = '', expectedStatus = 0) {
   const result = spawnSync(
     app.process().spawnfile,
     [
@@ -281,8 +281,22 @@ function cli(app: ElectronApplication, args: string[], input = '') {
     ],
     { input, encoding: 'utf8', timeout: 20000 },
   )
-  assert.equal(result.status, 0, String(result.error ?? result.stderr))
-  return JSON.parse(result.stdout)
+  assert.equal(result.status, expectedStatus, String(result.error ?? result.stderr))
+  return JSON.parse(expectedStatus ? result.stderr : result.stdout)
+}
+
+async function toggleCli(app: ElectronApplication, enabled: boolean) {
+  const page = await app.firstWindow()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const settings = page.getByRole('dialog', { name: 'Settings' })
+  const toggle = settings.getByRole('switch', { name: 'CLI access' })
+  await expect(toggle).toBeEnabled()
+  await expect(toggle).toBeChecked({ checked: !enabled })
+  await toggle.click()
+  await expect(toggle).toBeChecked({ checked: enabled })
+  if (evidence) await settings.screenshot({ path: join(evidence, enabled ? 'cli-on.png' : 'cli-off.png') })
+  await settings.getByRole('button', { name: 'Close' }).click()
+  await expect(settings).toBeHidden()
 }
 
 async function storeDownload(app: ElectronApplication) {
@@ -303,6 +317,9 @@ let app: ElectronApplication | undefined
 try {
   if (evidence) mkdirSync(evidence, { recursive: true })
   app = await launch()
+  assert.match(cli(app, ['list'], '', 1).error, /Settings/)
+  await toggleCli(app, true)
+  assert.deepEqual(cli(app, ['list']), [])
   await smoke(app)
   if (!process.argv[2]) {
     const destination = folder('Themes')
@@ -340,7 +357,7 @@ try {
     await storeDownload(app)
     await app.close()
     writeFileSync(join(destination, theme.name, 'img/background.png'), await png('#3468ac'))
-    app = await launch('--enable-cli')
+    app = await launch()
     const page = await app.firstWindow()
     await expect(page.getByRole('heading', { name: 'Open project' })).toBeVisible()
     const recent = page.getByRole('listitem')
@@ -387,7 +404,17 @@ try {
       'aria-label',
       'Theme preview, Store sample edited',
     )
-    console.log('Passed CLI edits, store download, startup without autoload and reopening a recent project')
+    await toggleCli(app, false)
+    assert.match(cli(app, ['list'], '', 1).error, /Settings/)
+    await page.getByRole('button', { name: 'Open', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Open project' })).toBeVisible()
+    await app.close()
+    app = await launch()
+    await expect((await app.firstWindow()).getByRole('heading', { name: 'Open project' })).toBeVisible()
+    assert.match(cli(app, ['list'], '', 1).error, /Settings/)
+    console.log(
+      'Passed Settings, CLI access across restarts, edits, store download and reopening a recent project',
+    )
   }
 } finally {
   await app?.close()

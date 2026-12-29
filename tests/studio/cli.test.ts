@@ -9,7 +9,7 @@ import { text } from 'node:stream/consumers'
 import { test } from 'node:test'
 import { strFromU8, unzipSync, zipSync } from 'fflate'
 import { createStudio } from '../../studio/backend/app.ts'
-import { cliConnection, listenForCli } from '../../studio/backend/cli-socket.ts'
+import { cliConnection, registerCli } from '../../studio/backend/cli-socket.ts'
 
 test('Studio CLI inspects, edits, validates and exports a live workspace', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'studio-cli-'))
@@ -25,12 +25,17 @@ test('Studio CLI inspects, edits, validates and exports a live workspace', async
     await app.close()
     rmSync(dir, { recursive: true, force: true })
   })
-  await listenForCli(app, dir)
+  await registerCli(app, dir)
+  const access = (enabled: boolean) =>
+    app.inject({ method: 'PUT', url: '/api/settings/cli', payload: { enabled } })
+  assert.deepEqual((await app.inject('/api/settings/cli')).json(), { enabled: false })
+  assert.deepEqual((await access(true)).json(), { enabled: true })
 
   const { socketPath, token } = cliConnection(dir)
   for (const [path, value] of [
     ['/api/packs', 'wrong'],
     ['/api/workspace', token],
+    ['/api/settings/cli', token],
   ]) {
     const req = get({ path, socketPath, headers: { 'x-studio-token': value } })
     const [response] = await once(req, 'response')
@@ -151,11 +156,22 @@ test('Studio CLI inspects, edits, validates and exports a live workspace', async
   assert.ok(updated.assets.includes(asset.path))
   assert.deepEqual(updated.layout.root.children, [{ id: 'star', kind: 'icon', icon: asset.path, style: {} }])
 
+  assert.deepEqual((await access(false)).json(), { enabled: false })
+  assert.throws(() => cliConnection(dir), { code: 'ENOENT' })
+  assert.match((await run(['list'], '', true)).error, /Settings/)
+  assert.deepEqual((await app.inject('/api/packs/' + imported.key)).json(), updated)
+  assert.deepEqual((await access(true)).json(), { enabled: true })
+  assert.notEqual(cliConnection(dir).token, token)
+  assert.deepEqual(await run(['get', imported.key]), updated)
   await app.close()
-  assert.match((await run(['list'], '', true)).error, /npm start/)
+  assert.match((await run(['list'], '', true)).error, /Settings/)
 
   const reopened = createStudio(library, desktop)
   t.after(() => reopened.close())
+  await registerCli(reopened, dir)
+  assert.deepEqual(await run(['get', key]), saved)
+  await reopened.inject({ method: 'PUT', url: '/api/settings/cli', payload: { enabled: false } })
+  assert.deepEqual((await reopened.inject('/api/settings/cli')).json(), { enabled: false })
   assert.deepEqual((await reopened.inject('/api/packs/' + key)).json(), saved)
   assert.deepEqual((await reopened.inject('/api/packs/' + imported.key)).json(), updated)
 })

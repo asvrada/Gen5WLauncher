@@ -41,7 +41,9 @@ Optionally, install FFmpeg on your `PATH` for video conversion.
 
 ### Edit a theme with an AI agent
 
-Quit any running Studio instance. From the source checkout, run `npm start -- --enable-cli`. Keep that window open. In a second terminal in the same checkout, run the following commands.
+Open Studio normally (`npm start` from a source checkout). Click the gear on **Open project** or in the editor toolbar and turn on **Settings → CLI access**. Access starts immediately and Studio remembers your choice on future launches. To stop access, turn the switch off.
+
+Keep Studio open. From the source checkout, run these commands in another terminal.
 
 ```sh
 npm run --silent studio -- help
@@ -51,7 +53,7 @@ npm run --silent studio -- create "Night Drive"
 
 `create` copies the EV template. To import a single ThemePack, run `npm run --silent studio -- import my-theme.zip`. Both commands ask you to select an empty folder in Studio. Use the returned `key` or one from `list` in place of `KEY`.
 
-The CLI shares Studio’s open session over a local socket or Windows named pipe. Only enable it for trusted local tools. Ordinary launches leave it off. With a packaged build, launch the Studio executable with `--enable-cli` and replace `npm run --silent studio --` below with the executable path followed by `--studio-cli`.
+The CLI shares Studio’s open session over a local socket or Windows named pipe. Access is off by default. Enable it only for trusted local tools. For a single session, you can still launch Studio with `--enable-cli` without changing the saved preference. With a packaged build, replace `npm run --silent studio --` below with the executable path followed by `--studio-cli`.
 
 Wait for any edits to save before running a patch. Afterward, reopen the folder with **Open folder** to see the changes. The editor does not refresh automatically.
 
