@@ -1,8 +1,7 @@
 // Run after the desktop build with node --import tsx tests/desktop/smoke.ts [ThemePack.zip ...]
 // Set STUDIO_EXECUTABLE to test an unpacked build and STUDIO_EVIDENCE to keep screenshots and exports.
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { createRequire } from 'node:module'
+import { studioCli } from './cli.ts'
 import {
   copyFileSync,
   mkdirSync,
@@ -26,7 +25,6 @@ const expect = check.configure({ timeout: 20000 })
 const temp = mkdtempSync(join(tmpdir(), 'studio-desktop-'))
 const evidence = process.env.STUDIO_EVIDENCE
 const executablePath = process.env.STUDIO_EXECUTABLE
-const cliExecutable: string = executablePath || createRequire(import.meta.url)('electron')
 
 function folder(name: string) {
   const dir = join(temp, name)
@@ -289,21 +287,7 @@ const launch = async () => {
   return app
 }
 
-function cli(args: string[], input = '', expectedStatus = 0) {
-  const result = spawnSync(
-    cliExecutable,
-    [
-      ...(executablePath ? [] : ['.']),
-      ...(process.platform === 'linux' && process.env.CI === 'true' ? ['--no-sandbox'] : []),
-      '--user-data-dir=' + profile,
-      '--studio-cli',
-      ...args,
-    ],
-    { input, encoding: 'utf8', timeout: 20000 },
-  )
-  assert.equal(result.status, expectedStatus, String(result.error ?? result.stderr))
-  return JSON.parse(expectedStatus ? result.stderr : result.stdout)
-}
+const cli = studioCli(profile)
 
 async function toggleCli(app: ElectronApplication, enabled: boolean) {
   const page = await app.firstWindow()

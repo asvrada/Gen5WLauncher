@@ -41,4 +41,4 @@ Run the smoke test with the same Android SDK and virtual device. Keep the previe
 npm run test:preview
 ```
 
-To select a running emulator, use `npm run test:preview -- emulator-5554`. The test opens Studio with a temporary profile and imports a disposable theme. It compares pixels on the Studio canvas and in emulator screenshots after import, a background color edit, and undo.
+To select a running emulator, use `npm run test:preview -- emulator-5554`. The test opens Studio with a temporary profile and imports a disposable theme. It compares pixels on the Studio canvas and in emulator screenshots after import, a CLI color change, an editor change and undo. The test enables CLI access only for its temporary profile.

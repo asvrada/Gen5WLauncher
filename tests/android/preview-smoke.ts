@@ -6,12 +6,14 @@ import { _electron } from 'playwright'
 import { expect } from '@playwright/test'
 import { strToU8, zipSync } from 'fflate'
 import sharp from 'sharp'
+import { studioCli } from '../desktop/cli.ts'
 import { previewSdk } from '../../scripts/android/preview-sdk.ts'
 import { emulatorSerial } from '../../scripts/android/preview-session.ts'
 
 const { adb } = previewSdk(process.cwd())
 const requested = process.argv[2] ?? process.env.ANDROID_SERIAL
 const original = 'd43486'
+const patched = '3468ac'
 const edited = '18b68e'
 const layout = {
   id: 'preview-smoke',
@@ -38,9 +40,10 @@ async function screenCoverage(serial: string, rgb: string) {
 const temp = mkdtempSync(join(tmpdir(), 'android-smoke-'))
 const project = join(temp, 'project')
 mkdirSync(project)
+const profile = join(temp, 'profile')
 const studio = await _electron.launch({
   executablePath: process.env.STUDIO_EXECUTABLE,
-  args: [...(process.env.STUDIO_EXECUTABLE ? [] : ['.']), '--user-data-dir=' + join(temp, 'profile')],
+  args: [...(process.env.STUDIO_EXECUTABLE ? [] : ['.']), '--user-data-dir=' + profile, '--enable-cli'],
   env: { ...process.env, ...(requested ? { ANDROID_SERIAL: requested } : {}) },
   chromiumSandbox: !(process.platform === 'linux' && process.env.CI === 'true'),
 })
@@ -85,12 +88,20 @@ try {
   }
 
   await check('Import', original)
+  const cli = studioCli(profile)
+  const [{ key }] = cli(['list'])
+  const { revision } = cli(['get', key])
+  cli(
+    ['patch', key, revision],
+    JSON.stringify({ background: { ...layout.background, primaryColor: '#FF' + patched } }),
+  )
+  await check('CLI patch', patched)
   await page.getByRole('button', { name: 'Theme', exact: true }).click()
   await page.getByText('Background', { exact: true }).click()
   await page.getByLabel('Primary Color', { exact: true }).fill('#FF' + edited)
   await check('Edit', edited)
   await page.getByTitle('Undo', { exact: true }).click()
-  await check('Undo', original)
+  await check('Undo', patched)
   await settings.click()
   await page.getByRole('button', { name: 'Stop preview' }).click()
   await expect(page.getByRole('button', { name: 'Start preview' })).toBeEnabled({ timeout: 10000 })
