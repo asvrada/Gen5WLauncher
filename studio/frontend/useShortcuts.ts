@@ -13,7 +13,8 @@ export function useShortcuts({ dialog, busy, conflict, run, save, undo, command,
         if (!conflict) void run(save)
         return
       }
-      if ((e.target as HTMLElement).matches('input,textarea,select')) return
+      const target = e.target as HTMLElement
+      if (target.matches('input,textarea')) return
       if (mod && k === 'z') {
         e.preventDefault()
         undo(e.shiftKey)
@@ -22,6 +23,7 @@ export function useShortcuts({ dialog, busy, conflict, run, save, undo, command,
         e.preventDefault()
         undo(true)
       }
+      if (target.matches('select')) return
       if (mod && k === 'd') {
         e.preventDefault()
         command('duplicate')
