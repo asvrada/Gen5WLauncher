@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.6.6 (Studio only)
+
+- Run the portable desktop app on Windows, macOS or Linux. Choose x64 or ARM64 for your computer.
+- Start with the EV template, open a local project or download a theme from the store. Recent projects show local previews and flag deleted or moved folders.
+- Browse action presets by category, name or command. The Inspector groups related properties and supports keyboard undo and redo.
+- Preview SVG icons and animation folders in Assets, including numbered frames without a manifest.
+- Enable CLI access in Settings to see live edits. With an Android emulator, you can also preview the theme using the Android renderer.
+
+This release contains no car launcher or NEMESIS installer.
+
 ## v0.6.5 — 2026-12-26
 
 ### EV Utility Mode Control & Live Status
