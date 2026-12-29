@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Theme } from '../shared/model.ts'
-import { api, type Entry, type Pack } from './api.ts'
+import { api, importFiles, type Entry, type Pack } from './api.ts'
 import { validate } from './tree.ts'
 import type { Dialog } from './useStudio.ts'
 import { useProjectUpdates } from './useProjectUpdates.ts'
@@ -98,10 +98,13 @@ export function useProject({
     }
     await refresh()
   }
-  async function createStarter() {
-    await save()
-    activate(await api<Pack>('packs', { starter: true }))
+  async function openProject(acquire: () => Promise<Pack>, source: 'project' | 'draft' = 'project') {
+    if (source !== 'draft') await save()
+    activate(await acquire())
     await refresh()
+  }
+  function createStarter() {
+    return openProject(() => api<Pack>('packs', { starter: true }))
   }
   function start() {
     return run(async () => {
@@ -153,8 +156,9 @@ export function useProject({
     pack,
     setPack,
     entries,
-    activate,
-    refresh,
+    openProject,
+    importProjects: (files: File[]) => openProject(() => importFiles(files)),
+    openFolder: () => openProject(() => api<Pack>('packs/open', {})),
     load,
     dirty,
     conflict: !!conflict,

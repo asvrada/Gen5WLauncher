@@ -41,7 +41,6 @@ import { Preview } from './preview/index.tsx'
 import type { LayoutNode } from '../shared/model.ts'
 import { find, move, parent, searchTree, walk } from './tree.ts'
 import { useStudio, type Studio } from './useStudio.ts'
-import { importFiles } from './api.ts'
 import './studio.css'
 
 function Branch({ n, s, depth = 0, filter }: { n: LayoutNode; s: Studio; depth?: number; filter: string }) {
@@ -279,12 +278,7 @@ function App() {
         e.preventDefault()
         if (s.dialog === 'welcome') return
         const files = Array.from(e.dataTransfer.files)
-        if (files.length)
-          void s.switchProject(async () => {
-            await s.save()
-            s.activate(await importFiles(files))
-            await s.refresh()
-          })
+        if (files.length) void s.switchProject(() => s.importProjects(files))
       }}
     >
       {(!s.desktop || s.theme) && (

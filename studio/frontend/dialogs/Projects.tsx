@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Car, Download, FolderOpen, Plus, Search, Trash2 } from 'lucide-react'
-import { api, importFiles, type Pack } from '../api.ts'
+import { api, type Pack } from '../api.ts'
 import c from '../presets.ts'
 import { ProjectPreview } from '../preview/ProjectPreview.tsx'
 import type { Studio } from '../useStudio.ts'
@@ -18,7 +18,6 @@ export function NewTheme({ s }: Props) {
         const clone = template === 5
         void s.run(async () => {
           if (!name) throw Error('Enter a theme name.')
-          if (!clone) await s.save()
           const layout = clone ? s.theme : c.templates[template]
           const data = {
             name,
@@ -38,9 +37,7 @@ export function NewTheme({ s }: Props) {
                 }
               : undefined,
           }
-          const result = await api<Pack>('packs', data)
-          s.activate(result)
-          await s.refresh()
+          await s.openProject(() => api<Pack>('packs', data), clone ? 'draft' : 'project')
         })
       }}
     >
@@ -104,11 +101,7 @@ export function ThemeActions({ s }: Props) {
     if (!e.target.files?.length) return
     const items = Array.from(e.target.files)
     e.target.value = ''
-    void s.switchProject(async () => {
-      await s.save()
-      s.activate(await importFiles(items))
-      await s.refresh()
-    })
+    void s.switchProject(() => s.importProjects(items))
   }
   const create = (
     <button className="primary" onClick={() => s.open('new')}>
@@ -117,16 +110,7 @@ export function ThemeActions({ s }: Props) {
     </button>
   )
   const open = (
-    <button
-      className="col-span-2"
-      onClick={() =>
-        void s.switchProject(async () => {
-          await s.save()
-          s.activate(await api<Pack>('packs/open', {}))
-          await s.refresh()
-        })
-      }
-    >
+    <button className="col-span-2" onClick={() => void s.switchProject(s.openFolder)}>
       <FolderOpen />
       Open folder
     </button>
