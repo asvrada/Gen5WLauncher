@@ -6,7 +6,10 @@ const executablePath = process.env.STUDIO_EXECUTABLE
 const cliExecutable: string = executablePath || createRequire(import.meta.url)('electron')
 
 export function parseCliError(stderr: string) {
-  return JSON.parse(stderr)
+  const diagnostic = /^\[\d+(?::\d+)?:\d{4}\/\d{6}\.\d+:(?:ERROR|WARNING):[\w./-]+:\d+\] .*$/gm
+  const response = JSON.parse(stderr.replace(diagnostic, ''))
+  assert.equal(typeof response?.error, 'string', stderr)
+  return response
 }
 
 export function studioCli(profile: string) {
