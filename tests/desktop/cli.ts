@@ -5,6 +5,10 @@ import { createRequire } from 'node:module'
 const executablePath = process.env.STUDIO_EXECUTABLE
 const cliExecutable: string = executablePath || createRequire(import.meta.url)('electron')
 
+export function parseCliError(stderr: string) {
+  return JSON.parse(stderr)
+}
+
 export function studioCli(profile: string) {
   return function cli(args: string[], input = '', expectedStatus = 0) {
     const result = spawnSync(
@@ -19,6 +23,6 @@ export function studioCli(profile: string) {
       { input, encoding: 'utf8', timeout: 20000 },
     )
     assert.equal(result.status, expectedStatus, String(result.error ?? result.stderr))
-    return JSON.parse(expectedStatus ? result.stderr : result.stdout)
+    return expectedStatus ? parseCliError(result.stderr) : JSON.parse(result.stdout)
   }
 }
