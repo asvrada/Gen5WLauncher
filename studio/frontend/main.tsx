@@ -33,7 +33,8 @@ import {
   X,
 } from 'lucide-react'
 import catalog from './presets.ts'
-import { Dialogs, SettingsButton, Welcome } from './Dialogs.tsx'
+import { Dialogs, Welcome } from './Dialogs.tsx'
+import { SettingsButton } from './dialogs/Settings.tsx'
 import { Inspector } from './Inspector.tsx'
 import { pageTarget } from './preview/layout.ts'
 import { Preview } from './preview/index.tsx'
