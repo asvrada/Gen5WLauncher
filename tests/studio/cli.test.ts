@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { get } from 'node:http'
 import { tmpdir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { text } from 'node:stream/consumers'
 import { test } from 'node:test'
 import { strFromU8, unzipSync, zipSync } from 'fflate'
@@ -18,6 +18,7 @@ test('Studio CLI inspects, edits, validates and exports a live workspace', async
   const desktop = {
     starter: resolve('android/app/assets/packs/default'),
     chooseFolder: async () => choices.shift(),
+    openFolder: async () => assert.fail('CLI must not launch the file manager'),
   }
   const app = createStudio(library, desktop)
   t.after(async () => {
@@ -69,7 +70,9 @@ test('Studio CLI inspects, edits, validates and exports a live workspace', async
   const { key, revision } = await run(['create', 'CLI Test'])
   const { layout, assets } = await run(['get', key])
   assert.ok(assets.includes('icons/navi.svg'))
-  assert.deepEqual(await run(['list']), [{ key, name: 'CLI Test', id: 'cli_test', folder: basename(folder) }])
+  assert.deepEqual(await run(['list']), [
+    { key, name: 'CLI Test', id: 'cli_test', folder: realpathSync.native(folder) },
+  ])
   const index = await run(['layers', key])
   assert.equal(index.revision, revision)
   assert.deepEqual(
