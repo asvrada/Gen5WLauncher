@@ -26,10 +26,7 @@ Zero-OEM-Code Clean-Room Design
   - `stubs/` (empty compile-only interface signatures)
   - `tools/AamapPackDriver.java` (driver for upstream `xwtk/hmg_nemesis` `porter`)
 - No OEM binaries, APKs, ODEXes, or proprietary code are committed to git.
-- At build time, `scripts/build.ps1` compiles `libaamap.so` (ARMv7 Thumb
-  KitKat ELF32, SysV `DT_HASH`, `-z norelro`) and `HomeMap.dex` (DEX035),
-  and runs upstream `xwtk/hmg_nemesis` `porter` (`Fp.convert` / `version=1.3`
-  fingerprint pack format) against a local firmware dump to emit:
+- The optional Android Auto Home Map distribution contains these files.
   - `files/libaamap.so`
   - `files/porter/fp/HKMC_GPM.zip` (structural hashes only, zero OEM bodies)
   - `files/porter/fp/HKMC_GPM.ids`
@@ -67,15 +64,8 @@ Clash Failsafe & Coexistence with Other HKMC_GPM Mods
    - **Settings lookup:** Reads NEMESIS Manager settings directly from
      `/data/nemesis/settings/gen5w.launcher`.
 
-Building
---------
-Run from repository root in Windows PowerShell 5.1:
-
-    powershell -ExecutionPolicy Bypass -File scripts\build.ps1
-
-Optional parameters:
-- `-NdkPath` (or `$env:ANDROID_NDK_HOME`): Android NDK LLVM toolchain path
-- `-OemDumpDir` (or `$env:GEN5W_OEM_DUMP`): local firmware dump folder
-  containing `oem_apps/HKMC_GPM.odex`, `oem_apps/HKMC_GPM.apk`, and `framework/`
-- `-NemesisRepo` (or `$env:NEMESIS_REPO`): local clone of `xwtk/hmg_nemesis`
-- `-SkipLivePatch`: skip NDK/porter build on hosts without NDK or firmware dump
+Packaging
+---------
+The Node build accepts a prebuilt distribution. See docs/build.md for
+GEN5W_AAMAP_FILES. Without that input the launcher uses the standalone
+NEMESIS package and can still show OEM navigation.

@@ -11,13 +11,13 @@ trap 'rm -rf "$out"' EXIT
 mkdir "$out/api" "$out/app" "$out/test"
 OUT=$(norm "$out")
 AJAR=$(norm "$ANDROID_JAR")
-javac --release 8 -encoding UTF-8 -cp "$AJAR" -d "$OUT/api" $(find stubs -name '*.java')
+javac --release 8 -encoding UTF-8 -cp "$AJAR" -d "$OUT/api" $(find android/stubs -name '*.java')
 # Compile production sources against the Android API before shadowing it with host fakes.
 javac --release 8 -encoding UTF-8 -cp "$AJAR${SEP}$OUT/api" -d "$OUT/app" \
-    -sourcepath "app/java${SEP}shared/java" \
-    app/java/com/gen5w/launcher/media/NowPlayingController.java \
-    app/java/com/gen5w/launcher/media/HdFeed.java \
-    app/java/com/gen5w/launcher/media/SxmFeed.java
+    -sourcepath "android/app/java${SEP}android/shared/java" \
+    android/app/java/com/gen5w/launcher/media/NowPlayingController.java \
+    android/app/java/com/gen5w/launcher/media/HdFeed.java \
+    android/app/java/com/gen5w/launcher/media/SxmFeed.java
 javac --release 8 -encoding UTF-8 -cp "$OUT/app${SEP}$OUT/api${SEP}$AJAR" -d "$OUT/test" \
     $(find simulation tests/bluetooth -name '*.java')
 for test in Gen5wBluetoothTest BluetoothControlsTest MediaRemoteTest; do

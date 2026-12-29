@@ -16,7 +16,7 @@ For GitHub tags that start with `v`, the check requires an exact match such as `
 ## Set up the Android build
 
 1. Set `JAVA_HOME` to JDK 17.
-2. Set `ANDROID_HOME` to an SDK with Build Tools 35.0.x and Android Platform 28 or 19. The build prefers Platform 28 if both are installed.
+2. Set `ANDROID_HOME` to an SDK with Build Tools 35.0.x and Android Platform 19 or 28+. The build prefers Platform 28, then 19, then the latest installed platform above 28.
 3. To select specific installed tool versions, set `GEN5W_BUILD_TOOLS` and optionally `GEN5W_D8_VERSION`. By default the build uses the newest installed Build Tools with D8.
 
 ### Supply the required Gen5W framework
@@ -33,7 +33,9 @@ If none of these files exists, `npm run build:android` and `npm run release` sto
 
 ## Build a development installer
 
-Run `npm run build:android`. The build runs the host tests, compiles both Java programs, and checks the APK signature, alignment, and manifest. Find the two NEMESIS archives in `dist/development/`.
+Run `npm run build:android`. The build runs the host tests, compiles both Java programs, and checks the APK signature, alignment, and manifest. Find the signed APK and both NEMESIS archives in `dist/development/`.
+
+The standalone NEMESIS 1.3 installer supports OEM navigation. The Node build does not compile the optional Android Auto Home Map component. To include it, set `GEN5W_AAMAP_FILES` to the trusted, prebuilt `files/` directory for the matching launcher version before either Android build. The packager requires all five [distribution files](../android/aamap/README.txt). Leave this variable unset for a standalone build. Studio and its preview APK need neither the map component nor the OEM framework.
 
 The first build creates `keys/development/gen5w-launcher-app.p12` and `keys/development/gen5w-launcher-app.pass`. Keep both files private. Development builds ignore the publisher's keystore and password. [Android requires the same signing certificate](https://developer.android.com/studio/publish/app-signing#considerations) for in-place updates on Gen5W.
 
@@ -101,7 +103,7 @@ The last command restores the host dependencies. Run the packaged desktop test o
 1. Complete the Android setup and [update the version](#change-the-release-version).
 2. Keep the original publisher keystore at `keys/gen5w-launcher-app.p12`. The original build uses the same path and PKCS12 format.
 3. Supply its password through the `GEN5W_KEYSTORE_PASS` environment variable using your secret manager.
-4. Run `npm run release`. The command writes the USB installer and NEMESIS package to `dist/`. It does not publish them.
+4. Run `npm run release`. The command writes the APK, USB installer and NEMESIS package to `dist/`. It does not publish them.
 
 The release build never generates a key. It verifies the signed APK with `apksigner` and requires a single signer whose SHA-256 certificate fingerprint matches the [v0.6.5 publisher](https://github.com/DVWburner/Gen5WLauncher/releases/tag/v0.6.5). A missing key, missing password, or different certificate stops the build before it writes release archives.
 
@@ -109,8 +111,9 @@ The release build never generates a key. It verifies the signed APK with `apksig
 
 | Command | Result |
 | --- | --- |
-| `npm run test:host` | Runs the Java store, hybrid economy, and visibility suites with a JDK and a loopback HTTP mock. |
+| `npm run test:host` | Runs the Java store, hybrid, visibility, ICE, clock, animation, quiet mode and projection tests with a JDK and a loopback HTTP mock. |
+| `npm run build:ice` | Builds `dist/Gen5W-ICE-Engine-Diagnostic-USB.zip`. |
 | `npm run build:map` | Builds `dist/Gen5W-Map-Probe-USB.zip`. |
 | `npm run build:sensor` | Builds `dist/Gen5W-Sensor-Diagnostic-USB.zip`. |
 
-Both diagnostic builds require the Android SDK. Neither executes the diagnostics.
+The diagnostic builds require the Android SDK. They only create ZIP files.

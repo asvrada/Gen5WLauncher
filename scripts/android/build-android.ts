@@ -21,8 +21,16 @@ import { installerName, launcherArchives, packageName, shellScript, sourceText }
 const toolsHome = process.env.JAVA_HOME
 const javaTool = (name: string) => (toolsHome ? join(toolsHome, 'bin', name) : name)
 const sdk = resolve(process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || '.build-tools/android-sdk')
-const platform28 = join(sdk, 'platforms/android-28/android.jar')
-const android = existsSync(platform28) ? platform28 : join(sdk, 'platforms/android-19/android.jar')
+const platforms = join(sdk, 'platforms')
+const newerPlatforms = existsSync(platforms)
+  ? readdirSync(platforms)
+      .filter((name) => /^android-\d+$/.test(name) && Number(name.slice(8)) > 28)
+      .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+  : []
+const platform = ['android-28', 'android-19', ...newerPlatforms].find((name) =>
+  existsSync(join(platforms, name, 'android.jar')),
+)
+const android = join(platforms, platform ?? 'android-28', 'android.jar')
 const launcher = 'android/app/java/com/gen5w/launcher'
 const ipc = 'android/shared/java/com/gen5w/launcher/ipc'
 
@@ -59,7 +67,10 @@ function verifySources() {
     'android/shared/java',
     'android/service/java',
     'android/app/java',
-    'tests/android/host',
+    'android/stubs',
+    'android/aamap/java',
+    'tests',
+    'simulation',
   ].flatMap(sources)) {
     if (/\bhmgapi\.(client|engine)\b/i.test(sourceText(path)))
       throw new Error(`Unexpected HMG-API reference in ${path}`)
@@ -85,7 +96,10 @@ function hostTests(dir: string) {
       'AppSearchMatcher',
       'DriverProfileNormalizer',
       'HybridEconomy',
+      'IceEngineNormalizer',
       'VisibilityRuleEvaluator',
+      'CarLightDebouncer',
+      'ProjectionState',
       'UtilityModeSpec',
       'WindowCommandSpec',
     ].map((name) => `${ipc}/${name}.java`),
@@ -93,6 +107,11 @@ function hostTests(dir: string) {
       (name) => `${launcher}/store/${name}.java`,
     ),
     `${launcher}/render/SafeThemeZipExtractor.java`,
+    `${launcher}/ipc/QuietFader.java`,
+    `${launcher}/ProjectionSwitch.java`,
+    'android/service/java/com/gen5w/launcher/svc/ProjectionWidth.java',
+    ...sources('tests/quiet'),
+    ...sources('tests/projection'),
     ...sources('tests/android/host'),
     ...sources(`${launcher}/model`),
   ])
@@ -100,13 +119,32 @@ function hostTests(dir: string) {
     'ThemeStoreHostTest',
     'com.gen5w.launcher.ipc.HybridEconomyTest',
     'VisibilityRuleEvaluatorTest',
+    'com.gen5w.launcher.ipc.IceEngineNormalizerTest',
+    'ClockAndAnimSpeedTest',
+    'QuietTest',
+    'com.gen5w.launcher.svc.ProjectionWidthTest',
+    'com.gen5w.launcher.ProjectionSwitchTest',
   ])
-    run(javaTool('java'), '-cp', dir, test)
+    run(javaTool('java'), '-ea', '-cp', dir, test)
+}
+
+function mediaTests(dir: string, classpath: string[]) {
+  compile(dir, [...sources('simulation'), ...sources('tests/bluetooth')], classpath)
+  for (const test of [
+    'UserMuteTest',
+    'RadioLevelTest',
+    'com.gen5w.launcher.media.RadioTestHost',
+    'com.gen5w.launcher.media.SourceSwitchTest',
+    'com.gen5w.launcher.media.MediaRemoteTest',
+    'com.gen5w.launcher.media.Gen5wBluetoothTest',
+    'com.gen5w.launcher.media.BluetoothControlsTest',
+  ])
+    run(javaTool('java'), '-ea', '-cp', [dir, ...classpath].join(delimiter), test)
 }
 
 function androidTools() {
   if (!existsSync(android))
-    throw new Error('Set ANDROID_HOME to an SDK with Android Platform 28 or 19 and Build Tools.')
+    throw new Error('Set ANDROID_HOME to an SDK with Android Platform 19 or 28+ and Build Tools.')
   const dir = join(sdk, 'build-tools')
   const versions = existsSync(dir)
     ? readdirSync(dir)
@@ -119,7 +157,7 @@ function androidTools() {
   return join(dir, version)
 }
 
-function dex(tools: string, work: string, target: string, ...classes: string[]) {
+function dex(tools: string, work: string, target: string, classes: string[], libraries: string[] = []) {
   const version = process.env.GEN5W_D8_VERSION
   const d8 = join(version ? join(sdk, 'build-tools', version) : tools, 'lib/d8.jar')
   const input = join(work, 'input.jar')
@@ -133,8 +171,7 @@ function dex(tools: string, work: string, target: string, ...classes: string[]) 
     '--release',
     '--min-api',
     '19',
-    '--lib',
-    android,
+    ...[android, ...libraries].flatMap((lib) => ['--lib', lib]),
     '--output',
     target,
     input,
@@ -142,6 +179,7 @@ function dex(tools: string, work: string, target: string, ...classes: string[]) 
 }
 
 const diagnostics = {
+  ice: { dir: 'tools/ice-diagnostic', name: 'ice-probe.jar', output: 'Gen5W-ICE-Engine-Diagnostic-USB.zip' },
   map: { dir: 'tools/map-diagnostic', name: 'map-probe.jar', output: 'Gen5W-Map-Probe-USB.zip' },
   sensor: {
     dir: 'tools/sensor-diagnostic',
@@ -156,7 +194,7 @@ function buildDiagnostic(target: keyof typeof diagnostics, work: string) {
   const classes = join(work, 'classes')
   compile(classes, sources(join(dir, 'java')), [android])
   const jar = join(work, name)
-  dex(tools, work, jar, classes)
+  dex(tools, work, jar, [classes])
   const data = readFileSync(jar)
   if (!unzipSync(data)['classes.dex']) throw new Error(`Missing classes.dex in ${name}`)
   const archive = zipSync(
@@ -289,12 +327,22 @@ function signApk(tools: string, work: string, apk: string, signing: Signing) {
   if ((tree.match(/0x0101040f.*0xffffffff/g) ?? []).length !== 2)
     throw new Error('Expected android:disableSS=true on both activities')
   for (const name of [
-    'android.intent.category.HOME',
+    'android.permission.BLUETOOTH',
+    'com.hkmc.permission.ACCESS_RADIO',
     'ThemeManagerActivity',
     'android.permission.INTERNET',
     'android.intent.category.LAUNCHER',
   ])
     if (!tree.includes(name)) throw new Error(`Missing ${name} in compiled manifest`)
+  const home = tree
+    .split(/(?=E: (?:activity|activity-alias)\s)/)
+    .filter((part) => part.includes('android.intent.category.HOME'))
+  if (
+    home.length !== 1 ||
+    !/^E: activity\s/.test(home[0]) ||
+    !home[0].includes('"com.android.launcher3.view.Launcher"')
+  )
+    throw new Error('Only com.android.launcher3.view.Launcher may declare CATEGORY_HOME')
   return readFileSync(signed)
 }
 
@@ -307,12 +355,23 @@ function buildLauncher(version: string, work: string, signing: Signing, framewor
   const classes = join(work, 'app')
   compile(shared, sources('android/shared/java'), [android])
   compile(service, sources('android/service/java'), [android, shared])
-  dex(tools, work, jar, service, shared)
-  compile(classes, [...sources('android/app/java'), ...sources(generated)], [android, shared])
-  dex(tools, work, work, classes, shared)
+  dex(tools, work, jar, [service, shared])
+  const stubs = join(work, 'radio-api')
+  const radioApi = join(work, 'radio-api.jar')
+  compile(stubs, sources('android/stubs'), [android])
+  run(javaTool('jar'), 'cf', radioApi, '-C', stubs, '.')
+  compile(classes, [...sources('android/app/java'), ...sources(generated)], [android, shared, radioApi])
+  mediaTests(join(work, 'media'), [classes, shared, radioApi, android])
+  dex(tools, work, work, [classes, shared], [radioApi])
+  const dump = execFileSync(join(tools, 'dexdump'), [join(work, 'classes.dex')], {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  })
+  if (/Class descriptor\s*:\s*'Lcom\/hkmc\//.test(dump))
+    throw new Error('Compile-only HKMC classes leaked into the launcher APK')
   run(javaTool('jar'), 'uf', apk, '-C', work, 'classes.dex')
   const signed = signApk(tools, work, apk, signing)
-  return launcherArchives(version, signed, readFileSync(jar))
+  return { signed, ...launcherArchives(version, signed, readFileSync(jar), process.env.GEN5W_AAMAP_FILES) }
 }
 
 const target = process.argv[2] ?? 'launcher'
@@ -320,7 +379,7 @@ if (process.argv.length > 3) throw new Error('Expected a single Android build ta
 mkdirSync('build', { recursive: true })
 const work = mkdtempSync(join('build', 'android-'))
 try {
-  if (target === 'map' || target === 'sensor') buildDiagnostic(target, work)
+  if (target === 'map' || target === 'sensor' || target === 'ice') buildDiagnostic(target, work)
   else if (target === 'host' || target === 'launcher' || target === 'package' || target === 'release') {
     const inputs =
       target === 'host' ? undefined : { signing: launcherSigning(target), framework: frameworkResources() }
@@ -329,11 +388,12 @@ try {
     hostTests(join(work, 'host'))
     if (inputs) {
       const { signing, framework } = inputs
-      const { inner, usb } = buildLauncher(version, work, signing, framework)
+      const { signed, inner, usb } = buildLauncher(version, work, signing, framework)
+      emit(`Gen5WLauncher-${version}.apk`, signed, signing.output)
       emit(packageName(version), inner, signing.output)
       emit(installerName(version), usb, signing.output)
     }
-  } else throw new Error('Expected launcher, package, release, host, map or sensor')
+  } else throw new Error('Expected launcher, package, release, host, map, sensor or ice')
 } finally {
   rmSync(work, { recursive: true, force: true })
 }

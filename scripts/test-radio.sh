@@ -21,15 +21,15 @@ public final class R {
     }
 }
 JAVA
-find stubs -name '*.java' > "$b/api.list"
-find shared/java app/java -name '*.java' > "$b/app.list"
-find shared/java svc/java -name '*.java' > "$b/service.list"
+find android/stubs -name '*.java' > "$b/api.list"
+find android/shared/java android/app/java -name '*.java' > "$b/app.list"
+find android/shared/java android/service/java -name '*.java' > "$b/service.list"
 compile() { javac --release 8 -encoding UTF-8 "$@"; }
 compile -cp "$AJAR" -d "$B/api" @"$B/api.list"
 compile -cp "$AJAR${SEP}$B/api" -d "$B/classes" "$B/R.java" @"$B/app.list"
 compile -cp "$AJAR" -d "$B/service" @"$B/service.list"
 test ! -d "$b/classes/com/hkmc"
-compile -cp "$B/classes" -d "$B/host" tests/host/{HybridEconomyTest,VisibilityRuleEvaluatorTest}.java
+compile -cp "$B/classes" -d "$B/host" tests/android/host/{HybridEconomyTest,VisibilityRuleEvaluatorTest}.java
 for suite in com.gen5w.launcher.ipc.HybridEconomyTest VisibilityRuleEvaluatorTest; do
     java -ea -cp "$B/host${SEP}$B/classes" "$suite"
 done

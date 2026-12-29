@@ -8,6 +8,6 @@ If the firmware has no user mute setter, the fallback can set a recognized activ
 
 ## Development
 
-Run `bash scripts/test-radio.sh` with JDK 17 and `ANDROID_JAR` set to an Android 28 platform JAR. The script compiles the launcher and service and exercises the media controller with simulated dependencies. The HKMC classes in `stubs/` are compile-time fixtures only. They must remain outside the APK.
+Run `bash scripts/test-radio.sh` with JDK 17 and `ANDROID_JAR` set to an Android 28 platform JAR. The script compiles the launcher and service and exercises the media controller with simulated dependencies. The HKMC classes in `android/stubs/` are compile-time fixtures only. They must remain outside the APK.
 
 For a parked device check, switch between analog FM, HD subchannels, SiriusXM and a playback source. Check that old logos disappear, each tap changes only one preset, and repeated mute restores the original level. Confirm USB and projection playback can pause and resume. Also test a unit without SiriusXM or radio permission.
