@@ -365,6 +365,7 @@ function App() {
                 edit={s.edit}
                 select={s.select}
                 showTheme={s.showTheme}
+                browseValues={s.open}
                 browsePresets={() => s.open('actionPresets')}
               />
               <div className="row tools">

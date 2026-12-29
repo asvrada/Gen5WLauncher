@@ -64,7 +64,7 @@ export function Store({ s, thumbnail }: { s: Studio; thumbnail: () => Promise<st
                     'POST',
                     token,
                   )
-                  s.notify('Published to the Theme Store')
+                  s.notifyDialog('Published to the Theme Store')
                   bump((v) => v + 1)
                 })
             }}

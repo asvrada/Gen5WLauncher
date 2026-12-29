@@ -220,7 +220,7 @@ const widgetGroups: Group[] = [
   },
   {
     source: 'layer',
-    title: 'Telemetry',
+    title: 'Data source',
     icon: Gauge,
     rows: ['telemetryKey', ['minValue', 'maxValue'], 'unit', 'orientation'],
   },

@@ -5,6 +5,7 @@ import type { Studio } from './useStudio.ts'
 import { buildNode, composites, layouts, validate } from './tree.ts'
 import { ActionPresets } from './dialogs/ActionPresets.tsx'
 import { Assets } from './dialogs/Assets.tsx'
+import { DynamicValues } from './dialogs/DynamicValues.tsx'
 import { Export } from './dialogs/Export.tsx'
 import { Library, NewTheme, ThemeActions } from './dialogs/Projects.tsx'
 import { SettingsButton, StudioSettings } from './dialogs/Settings.tsx'
@@ -48,7 +49,7 @@ export function Welcome({ s }: Props) {
       </div>
       <fieldset disabled={s.busy} className="project-columns">
         <div className="project-actions">
-          <h1>{titles.welcome}</h1>
+          <h1>{dialogs.welcome.title}</h1>
           <p>Studio saves changes automatically in the folder you choose.</p>
           <ThemeActions s={s} />
         </div>
@@ -106,7 +107,7 @@ function TextDialog({ s }: Props) {
           onClick={() =>
             void s.run(async () => {
               await navigator.clipboard.writeText(ref.current!.value)
-              s.notify('Copied to clipboard')
+              s.notifyDialog('Copied to clipboard')
             })
           }
         >
@@ -155,22 +156,43 @@ function Simulation({ s }: Props) {
     </>
   )
 }
-const titles = {
-  welcome: 'Open project',
-  settings: 'Settings',
-  library: 'Open theme',
-  new: 'New theme',
-  saveAs: 'Save a copy',
-  add: 'Insert layer',
-  actionPresets: 'Action presets',
-  assets: 'Assets',
-  export: 'Export',
-  store: 'Theme Store',
-  ai: 'AI authoring context',
-  json: 'Edit layout.json',
-  news: 'Release notes',
-  simulation: 'Simulate vehicle data',
+
+function InsertLayer({ s }: Props) {
+  const sections = { Panels: layouts, Components: composites, Widgets: c.widgetKinds }
+  return Object.entries(sections).map(([label, options]) => (
+    <section key={label}>
+      <h3>{label}</h3>
+      <div className="grid grid-cols-3 gap-2">
+        {options.map((kind) => (
+          <button key={kind} onClick={() => s.add(buildNode(kind))}>
+            {kind.replaceAll('_', ' ')}
+          </button>
+        ))}
+      </div>
+    </section>
+  ))
 }
+
+const dialogs = {
+  welcome: { title: 'Open project', Body: Welcome },
+  settings: { title: 'Settings', Body: StudioSettings },
+  library: { title: 'Open theme', Body: Library },
+  new: { title: 'New theme', Body: NewTheme },
+  saveAs: { title: 'Save a copy', Body: NewTheme },
+  add: { title: 'Insert layer', Body: InsertLayer },
+  actionPresets: { title: 'Action presets', Body: ActionPresets },
+  dynamicValues: { title: 'Insert dynamic value', Body: DynamicValues },
+  assets: { title: 'Assets', Body: Assets },
+  export: { title: 'Export', Body: Export },
+  store: { title: 'Theme Store', Body: Store },
+  ai: { title: 'AI authoring context', Body: TextDialog },
+  json: { title: 'Edit layout.json', Body: TextDialog },
+  news: { title: 'Release notes', Body: TextDialog },
+  simulation: { title: 'Simulate vehicle data', Body: Simulation },
+}
+
+export type Dialog = keyof typeof dialogs
+
 function showDialog(dialog: HTMLDialogElement | null) {
   if (!dialog) return
   dialog.showModal()
@@ -180,6 +202,8 @@ function showDialog(dialog: HTMLDialogElement | null) {
 export function Dialogs({ s }: Props) {
   const d = s.dialog
   if (!d) return null
+  const { title: defaultTitle, Body } = dialogs[d]
+  const title = s.valueTarget?.field === 'telemetryKey' ? 'Choose sensor' : defaultTitle
   return (
     <dialog
       key={d}
@@ -189,12 +213,12 @@ export function Dialogs({ s }: Props) {
         e.preventDefault()
         if (!s.busy) s.open(undefined)
       }}
-      aria-label={titles[d]}
+      aria-label={title}
       className={d}
     >
       {d !== 'welcome' && (
         <header className="row justify-between">
-          <h2>{titles[d]}</h2>
+          <h2>{title}</h2>
           <CloseButton s={s} />
         </header>
       )}
@@ -202,42 +226,7 @@ export function Dialogs({ s }: Props) {
       {s.notice && <p role="status">{s.notice}</p>}
       {s.busy && <progress />}
       <fieldset disabled={s.busy}>
-        {d === 'welcome' ? (
-          <Welcome s={s} />
-        ) : d === 'settings' ? (
-          <StudioSettings s={s} />
-        ) : d === 'library' ? (
-          <Library s={s} />
-        ) : d === 'new' || d === 'saveAs' ? (
-          <NewTheme s={s} />
-        ) : d === 'export' ? (
-          <Export s={s} thumbnail={thumbnail} />
-        ) : d === 'actionPresets' ? (
-          <ActionPresets s={s} />
-        ) : d === 'assets' ? (
-          <Assets s={s} />
-        ) : d === 'simulation' ? (
-          <Simulation s={s} />
-        ) : d === 'store' ? (
-          <Store s={s} thumbnail={thumbnail} />
-        ) : d === 'add' ? (
-          Object.entries({ Panels: layouts, Components: composites, Widgets: c.widgetKinds }).map(
-            ([label, options]) => (
-              <section key={label}>
-                <h3>{label}</h3>
-                <div className="grid grid-cols-3 gap-2">
-                  {options.map((k) => (
-                    <button key={k} onClick={() => s.add(buildNode(k))}>
-                      {k.replaceAll('_', ' ')}
-                    </button>
-                  ))}
-                </div>
-              </section>
-            ),
-          )
-        ) : (
-          <TextDialog s={s} />
-        )}
+        <Body s={s} thumbnail={thumbnail} />
       </fieldset>
     </dialog>
   )
