@@ -13,6 +13,13 @@ export type ValueTarget =
   | { field: 'telemetryKey' }
   | { field: 'title' | 'subtitle' | 'badgeText'; input: HTMLInputElement; start: number; end: number }
 
+export type AssetTarget = {
+  kind: 'font' | 'image' | 'raster' | 'animation' | 'frames' | 'gif' | 'video'
+  label: string
+  value: string
+  set: (path?: string) => void
+}
+
 type Activity = 'working' | 'switching'
 export type Studio = ReturnType<typeof useStudio>
 
@@ -22,9 +29,12 @@ function action(enabled: boolean, onClick: () => void) {
 
 export function useStudio() {
   const full = useLocation().pathname === '/preview'
-  const [activeDialog, open] = useState<Exclude<Dialog, 'dynamicValues'> | ValueTarget>()
-  const dialog: Dialog | undefined = typeof activeDialog === 'object' ? 'dynamicValues' : activeDialog
-  const valueTarget = typeof activeDialog === 'object' ? activeDialog : undefined
+  const [activeDialog, open] = useState<Exclude<Dialog, 'dynamicValues'> | ValueTarget | AssetTarget>()
+  const target = typeof activeDialog === 'object' ? activeDialog : undefined
+  const valueTarget = target && 'field' in target ? target : undefined
+  const assetTarget = target && 'kind' in target ? target : undefined
+  const dialog: Dialog | undefined =
+    typeof activeDialog !== 'object' ? activeDialog : valueTarget ? 'dynamicValues' : 'assets'
   const [notice, setNotice] = useState<{ message: string; dialog?: Dialog }>()
   const notify = useCallback((message: string) => setNotice({ message }), [])
   const [error, fail] = useState('')
@@ -39,7 +49,7 @@ export function useStudio() {
   const project = useProject({
     theme,
     applyLayout(layout) {
-      if (valueTarget || (dialog === 'actionPresets' && node && !find(layout.root, node.id))) open(undefined)
+      if (target || (dialog === 'actionPresets' && node && !find(layout.root, node.id))) open(undefined)
       applyLayout(layout)
     },
     dialog,
@@ -147,6 +157,7 @@ export function useStudio() {
     ...editor,
     dialog,
     valueTarget,
+    assetTarget,
     open,
     error,
     fail,

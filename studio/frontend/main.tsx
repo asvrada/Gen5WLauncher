@@ -361,11 +361,10 @@ function App() {
               <Inspector
                 theme={s.theme}
                 node={s.node}
-                assets={s.pack.assets}
                 edit={s.edit}
                 select={s.select}
                 showTheme={s.showTheme}
-                browseValues={s.open}
+                browse={s.open}
                 browsePresets={() => s.open('actionPresets')}
               />
               <div className="row tools">

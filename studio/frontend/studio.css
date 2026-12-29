@@ -538,6 +538,23 @@ dialog article button {
   padding: 5px;
   font-size: 12px;
 }
+dialog .asset-choice {
+  position: relative;
+  flex-direction: column;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+dialog .asset-choice[aria-current='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.asset-choice > svg:last-child {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
 dialog textarea {
   height: 55vh;
   font:
