@@ -204,3 +204,39 @@ test('explicit panel alignment overrides style without double-counting weighted 
   root.children!.unshift({ id: 'space', flexWeight: 1 })
   assert.equal(render(root)[2].y, 645)
 })
+
+test('map, display and engine data control visibility and respect vehicle units', () => {
+  const theme: Theme = JSON.parse(readFileSync('android/app/assets/packs/default/layout.json', 'utf8'))
+  const sim = sensors(
+    { ...theme.tokens, tempUnit: 'C', speedUnit: 'mph' },
+    {
+      'map.source': 'car',
+      'car.day_mode': '1',
+      'engine.drive_mode': 'N',
+      'fuel.range': '100',
+    },
+  )
+  assert.equal(
+    sim.isVisible({ id: 'map', visibleWhen: 'map.active && map.source == CAR && car.day_mode == DAY' }),
+    true,
+  )
+  assert.equal(sim.isVisible({ id: 'map', visibleWhen: 'map.source == PHONE' }), false)
+  assert.equal(sim.isVisible({ id: 'drive', visibleWhen: "engine.drive_mode == 'N' && !engine.mil" }), true)
+  assert.equal(sim.read('engine.rpm').display, '850 rpm')
+  assert.equal(sim.read('engine.oil_temp').display, '95°C')
+  assert.equal(sim.read('fuel.range').display, '62 mi')
+  assert.equal(sensors(theme.tokens, { 'map.source': 'none' }).read('map.active').display, 'OFF')
+})
+
+test('engine temperature gauges use the same scale in both car units', () => {
+  const theme: Theme = JSON.parse(readFileSync('android/app/assets/packs/default/layout.json', 'utf8'))
+  for (const tempUnit of ['C', 'F']) {
+    const sim = sensors({ ...theme.tokens, tempUnit }, { 'engine.coolant_temp': '95' })
+    for (const telemetryKey of ['engine.oil_temp', 'engine.coolant_temp']) {
+      const { fraction } = sim.gauge({ id: 'temp', telemetryKey, minValue: 0, maxValue: 150 })
+      assert.equal(fraction, 95 / 150)
+      const gauge = sim.gauge({ id: 'default', telemetryKey })
+      assert.equal(gauge.fraction, tempUnit === 'C' ? 95 / 150 : (203 - 32) / (300 - 32))
+    }
+  }
+})

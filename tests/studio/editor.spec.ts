@@ -914,3 +914,91 @@ test('switching preview modes keeps loaded icons and restarts frame playback', a
   await checkFrame([255, 0, 0])
   expect(requests).toHaveLength(1)
 })
+
+test('clock and frame controls write the launcher field names and numeric ranges', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.getByRole('button', { name: 'clock', exact: true }).click()
+  await page.getByLabel('Clock Format', { exact: true }).fill('EEE HH:mm:ss')
+  await page.getByLabel('Clock Uppercase', { exact: true }).selectOption('true')
+  await page.getByLabel('Show Date', { exact: true }).selectOption('false')
+  await page.getByText('Icon & background', { exact: true }).click()
+  const section = page
+    .locator('details')
+    .filter({ has: page.getByText('Icon & background', { exact: true }) })
+  await section.getByLabel('Speed Key').fill('speed_mph')
+  await section.getByLabel('Speed Range Max').fill('88')
+  await section.getByLabel('Min FPS').fill('0')
+  await section.getByLabel('Max FPS').fill('34')
+  await page.getByTitle('Edit layout.json').click()
+  const { root } = JSON.parse(await page.getByLabel('Document').inputValue())
+  expect(root.children.at(-1)).toMatchObject({
+    clockFormat: 'EEE HH:mm:ss',
+    clockUppercase: true,
+    showDate: false,
+    style: { animSpeedKey: 'speed_mph', animSpeedRange: [0, 88], animMinFps: 0, animMaxFps: 30 },
+  })
+})
+
+test('speed-linked backdrop pauses on its current frame independently of an icon in the same folder', async ({
+  page,
+}) => {
+  await page.clock.install({ time: 0 })
+  await page.clock.pauseAt(60000)
+  const layout = {
+    name: 'Linked frames',
+    tokens: { showSystemBar: false },
+    background: {
+      type: 'animated_frames',
+      framesDir: 'anim/sky',
+      dimColor: '#00000000',
+      animSpeedKey: 'speed_kmh',
+      animSpeedRange: [0, 100],
+      animMaxFps: 1,
+    },
+    root: {
+      id: 'root',
+      layout: 'freeform',
+      style: { transparent: true },
+      children: [
+        {
+          id: 'icon',
+          kind: 'icon',
+          bounds: [0, 0, 100, 100],
+          animIcon: 'anim/sky',
+          style: { bgAnimFps: 1 },
+        },
+      ],
+    },
+  }
+  const canvas = await openPreview(page, layout, {
+    'anim/sky/1.png': await swatch('#ff0000'),
+    'anim/sky/2.png': await swatch('#00ff00'),
+  })
+  const frames = () =>
+    canvas.evaluate((c: HTMLCanvasElement) =>
+      [960, 50].map((x) => Array.from(c.getContext('2d')!.getImageData(x, 50, 1, 1).data)),
+    )
+  const speed = async (value: string) => {
+    await page.getByTitle('Simulate vehicle data').click()
+    await page.getByPlaceholder('speed', { exact: true }).fill(value)
+    await page.getByLabel('Close', { exact: true }).click()
+    await page.clock.runFor(64)
+  }
+  const red = [255, 0, 0, 255],
+    green = [0, 255, 0, 255]
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(64)
+      return frames()
+    })
+    .toEqual([red, red])
+  await page.clock.fastForward(1000)
+  expect(await frames()).toEqual([red, green])
+  await speed('100')
+  await page.clock.fastForward(1000)
+  expect(await frames()).toEqual([green, red])
+  await speed('0')
+  await page.clock.fastForward(1000)
+  expect(await frames()).toEqual([green, green])
+})

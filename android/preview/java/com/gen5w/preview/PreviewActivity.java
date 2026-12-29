@@ -40,6 +40,7 @@ public final class PreviewActivity extends Activity implements LayoutEngine.Acti
     private LayoutEngine.Bindings bindings;
     private String renderedAssets;
     private String renderedLayout;
+    private boolean renderedDay;
     private boolean active;
     private final Runnable clock = new Runnable() {
         @Override public void run() {
@@ -100,14 +101,17 @@ public final class PreviewActivity extends Activity implements LayoutEngine.Acti
             String layout = data.getJSONObject("layout").toString();
             ThemePack pack = ThemePack.fromJson(layout, "Studio", packDir.getAbsolutePath());
             TelemetryModel.Snapshot telemetry = SampleTelemetry.from(data.getJSONObject("telemetry"));
+            boolean day = "1".equals(telemetry.getRaw("car.day_mode"));
             JSONObject pages = data.getJSONObject("pages");
             runOnUiThread(() -> {
                 if (!active) return;
                 try {
-                    if (!assets.equals(renderedAssets) || !layout.equals(renderedLayout)) {
+                    if (!assets.equals(renderedAssets) || !layout.equals(renderedLayout) || day != renderedDay) {
+                        pack.setDay(day);
                         rebuild(pack);
                         renderedAssets = assets;
                         renderedLayout = layout;
+                        renderedDay = day;
                     }
                     bindings.updateTelemetry(telemetry);
                     bindings.updateClock();

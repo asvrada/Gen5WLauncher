@@ -2,6 +2,8 @@ import { clamp } from './layout.ts'
 
 export type Raster = HTMLImageElement | HTMLVideoElement | HTMLCanvasElement
 type Sequence = {
+  folder: string
+  playback?: { time: number; position: number; rate: number }
   frames: string[]
   fps: number
   loop: boolean
@@ -113,7 +115,10 @@ export class Media {
 
   resetPlayback() {
     this.gifs.clear()
-    for (const sequence of this.sequences.values()) sequence.last = undefined
+    for (const sequence of this.sequences.values()) {
+      sequence.last = undefined
+      sequence.playback = undefined
+    }
     for (const video of this.videos.values()) {
       video.pause()
       video.removeAttribute('src')
@@ -135,14 +140,14 @@ export class Media {
       .catch(() => {})
     return img
   }
-  frame(folder: string, t: number, fps?: number) {
+  frame(folder: string, t: number, fps?: number, track = 'backdrop') {
     if (/\.gif$/i.test(folder)) return this.gif(folder)
     folder = folder.replace(/\/frames\.json$|\/$/i, '')
-    let seq = this.sequences.get(folder)
-    if (!seq) {
-      const entry: Sequence = { frames: [], fps: 16, loop: true, buffer: new Map() }
+    const seq = this.sequences.get(track)
+    if (seq?.folder !== folder) {
+      const entry: Sequence = { folder, frames: [], fps: 16, loop: true, buffer: new Map() }
       this.waiting = true
-      this.sequences.set(folder, entry)
+      this.sequences.set(track, entry)
       animationInfo(folder, this.assets, this.asset, this.abort.signal)
         .then((info) => Object.assign(entry, info))
         .catch(() => {})
@@ -153,7 +158,12 @@ export class Media {
       this.waiting = true
       return
     }
-    const tick = Math.floor(Math.max(0, t) * clamp(fps || seq.fps, 1, 60))
+    const rate = fps ?? clamp(seq.fps, 1, 30)
+    const prev = seq.playback
+    const position =
+      prev && t >= prev.time ? prev.position + (t - prev.time) * prev.rate : Math.max(0, t) * rate
+    seq.playback = { time: t, position, rate }
+    const tick = Math.floor(position)
     const index = seq.loop ? tick % count : Math.min(count - 1, tick)
     for (const i of seq.buffer.keys()) {
       if ((i - index + count) % count > 4) seq.buffer.delete(i)

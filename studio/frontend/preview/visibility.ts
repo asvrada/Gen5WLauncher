@@ -1,6 +1,6 @@
 type Value = { raw: string; display?: string; value?: number; literalBool?: boolean }
 const states = new Set(
-  'PARK DRIVE ON OFF OPEN CLOSED CHARGING IDLE READY STANDBY MOVING STOPPED LOCKED UNLOCKED PLAYING PAUSED MUTED ACTIVE OK LOW MED HIGH FAULT LO HI AUTO'.split(
+  'PARK DRIVE ON OFF OPEN CLOSED CHARGING IDLE READY STANDBY MOVING STOPPED LOCKED UNLOCKED PLAYING PAUSED MUTED ACTIVE OK LOW MED HIGH FAULT LO HI AUTO DAY NIGHT PHONE CAR NONE'.split(
     ' ',
   ),
 )
@@ -40,7 +40,7 @@ function compare(a: Value, op: string, b: Value) {
 }
 
 export function visible(expr: string | undefined, resolve: (key: string) => Value | undefined) {
-  if (!expr?.trim()) return true
+  if (!expr?.trim() || expr.length > 2048) return true
   const tokens =
     expr
       .match(

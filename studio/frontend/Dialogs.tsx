@@ -139,7 +139,29 @@ function Simulation({ s }: Props) {
         Simulate readings locally. Use 1 for on and 0 for off. Enter temperatures in °C and speed in km/h.
       </p>
       <div className="grid grid-cols-2 gap-x-5">
+        <label>
+          Preview mode
+          <select
+            value={s.telemetry['car.day_mode'] ?? defaults['car.day_mode']}
+            onChange={(e) => s.sensors({ ...s.telemetry, 'car.day_mode': e.target.value })}
+          >
+            <option value="0">Night</option>
+            <option value="1">Day</option>
+          </select>
+        </label>
+        <label>
+          Simulated map source
+          <select
+            value={s.telemetry['map.source'] ?? defaults['map.source']}
+            onChange={(e) => s.sensors({ ...s.telemetry, 'map.source': e.target.value })}
+          >
+            <option value="phone">Phone</option>
+            <option value="car">Car</option>
+            <option value="none">Off</option>
+          </select>
+        </label>
         {c.telemetrySensors
+          .filter((x) => !['car.day_mode', 'map.active', 'map.source'].includes(x.key))
           .filter((x) => !x.isHeader && x.dropdownLabel.toLowerCase().includes(q.toLowerCase()))
           .map((x) => (
             <label key={x.key}>

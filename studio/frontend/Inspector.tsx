@@ -23,7 +23,15 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { LayoutNode, Theme } from '../shared/model.ts'
-import { panelProperties, themeGroups, widgetProperties, type Section } from './inspectorGroups.ts'
+import { speedSource } from './preview/animation.ts'
+import {
+  clockProperties,
+  mapProperties,
+  panelProperties,
+  themeGroups,
+  widgetProperties,
+  type Section,
+} from './inspectorGroups.ts'
 import c from './presets.ts'
 import type { AssetTarget, ValueTarget } from './useStudio.ts'
 import {
@@ -81,6 +89,8 @@ const assetFields: Partial<Record<Section, Record<string, AssetField>>> = {
   },
   style: {
     fontFamily: ['font', Type],
+    mapMask: ['mask', FileImage],
+    mapMaskCar: ['mask', FileImage],
     bgBitmapAsset: ['raster', FileImage],
     bgAnimAsset: ['animation', Film],
   },
@@ -92,9 +102,10 @@ const assetFields: Partial<Record<Section, Record<string, AssetField>>> = {
     videoAsset: ['video', Film],
   },
 }
-const booleans = 'transparent showText wrapText swipeEnabled showDots showSystemBar'.split(' ')
+const booleans =
+  'clockUppercase showDate transparent showText wrapText swipeEnabled showDots showSystemBar'.split(' ')
 const numbers =
-  'revision referenceWidth referenceHeight width height flexWeight columns rows colSpan rowSpan minValue maxValue maxLines opacity gradientAngle bgAnimFps bgDimAlpha extraIntValue pressScale enterDelayMs enterDurationMs idleSpeed idleIntensity speed fps'.split(
+  'animMinFps animMaxFps revision referenceWidth referenceHeight width height flexWeight columns rows colSpan rowSpan minValue maxValue maxLines opacity gradientAngle bgAnimFps bgDimAlpha extraIntValue pressScale enterDelayMs enterDurationMs idleSpeed idleIntensity speed fps'.split(
     ' ',
   )
 const choices: Record<string, string[]> = {
@@ -106,6 +117,7 @@ const choices: Record<string, string[]> = {
   soundMode: ['system', 'soft', 'off'],
   orientation: ['horizontal', 'vertical'],
   scaleType: ['fit', 'cover'],
+  mapSource: ['auto', 'phone', 'car'],
   idleEffect: c.idleEffects,
   mode: ['dots', 'numbers', 'pills', 'none'],
   hideMode: ['hidden', 'collapse'],
@@ -113,6 +125,12 @@ const choices: Record<string, string[]> = {
   extraType: ['string', 'int', 'boolean', 'float'],
 }
 const fieldLabels: Record<string, string> = {
+  mapMask: 'Map Mask (PNG)',
+  mapMaskCar: 'Car Map Mask (PNG)',
+  phoneColorMatrix: 'Phone night',
+  phoneDayColorMatrix: 'Phone day',
+  carColorMatrix: 'Car night',
+  carDayColorMatrix: 'Car day',
   width: 'Layout Width',
   height: 'Layout Height',
   cmd: 'Command',
@@ -123,11 +141,22 @@ const fieldLabels: Record<string, string> = {
   bgAnimFps: 'Frame Rate (fps)',
   bgDimAlpha: 'Dim Opacity',
   animIcon: 'Animated Icon',
+  animSpeedKey: 'Speed Key',
+  animSpeedRange: 'Speed Range',
+  animMinFps: 'Min FPS',
+  animMaxFps: 'Max FPS',
   framesDir: 'Frame Folder',
   gifAsset: 'GIF Asset',
   colSpan: 'Column Span',
   enterDelayMs: 'Delay (ms)',
   enterDurationMs: 'Duration (ms)',
+}
+const fieldHints: Record<string, string> = {
+  clockFormat: "Java date pattern, e.g. EEEE 'at' HH:mm:ss. Leave blank to use the default clock and date.",
+  showDate: 'Show a date below the default time. Custom clock formats always use a single line.',
+  animSpeedKey: 'Enter a sensor key and speed range to vary frame rate. Leave blank for fixed playback.',
+  animMinFps: 'Frame rate at or below the range minimum. Zero pauses playback.',
+  animMaxFps: 'Frame rate at or above the range maximum, capped at 30 FPS.',
 }
 const label = (k: string) =>
   fieldLabels[k] ??
@@ -218,6 +247,60 @@ function DynamicTextField({
   )
 }
 
+function MatrixField({ name, value, set }: { name: string; value?: number[]; set: (v?: number[]) => void }) {
+  const [draft, setDraft] = useState<string>()
+  const preset = c.mapTintPresets.find((p) =>
+    value ? value.length === 20 && p.matrix?.every((x, i) => Math.abs(x - value[i]) <= 0.005) : !p.matrix,
+  )
+  const current = draft ?? value?.join(', ') ?? ''
+  const matrix = current.trim()
+    ? current
+        .trim()
+        .split(/[,\s]+/)
+        .map(Number)
+    : undefined
+  const invalid = matrix && (matrix.length !== 20 || !matrix.every(Number.isFinite))
+  return (
+    <div className="field stacked">
+      <label>
+        {label(name)} tint
+        <select
+          value={preset?.key ?? ''}
+          onChange={(e) => {
+            setDraft(undefined)
+            set(c.mapTintPresets.find((p) => p.key === e.target.value)?.matrix ?? undefined)
+          }}
+        >
+          <option value="" disabled>
+            Custom
+          </option>
+          {c.mapTintPresets.map((p) => (
+            <option key={p.key} value={p.key}>
+              {p.display}
+            </option>
+          ))}
+        </select>
+      </label>
+      <textarea
+        aria-label={label(name) + ' color matrix'}
+        aria-invalid={!!invalid}
+        placeholder="Custom 4 × 5 matrix"
+        rows={2}
+        value={current}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          if (draft === undefined || invalid) return
+          set(matrix)
+          setDraft(undefined)
+        }}
+      />
+      {invalid && (
+        <small role="alert">Enter 20 numbers or clear to reset. The last valid tint remains active.</small>
+      )}
+    </div>
+  )
+}
+
 function Field({
   name,
   value,
@@ -233,9 +316,11 @@ function Field({
 }) {
   const id = useId()
   const current = String(value ?? '')
-  const common = { id, 'aria-label': label(name) }
+  const fieldName = (section.startsWith('day') ? 'Day ' : '') + label(name)
+  const common = { id, 'aria-label': fieldName, title: name === 'description' ? current : fieldHints[name] }
   const number = numbers.includes(name) || name.endsWith('Px')
-  const vec = ['bounds', 'paddingPx', 'marginPx'].includes(name)
+  const range = name === 'animSpeedRange'
+  const vec = range || ['bounds', 'paddingPx', 'marginPx'].includes(name)
   const color = /Color$|Tint$/.test(name)
   const buttons = segments[section === 'style' && name === 'verticalAlign' ? 'textVerticalAlign' : name]
   if (buttons && (!current || buttons.some(([option]) => value === option))) {
@@ -265,21 +350,30 @@ function Field({
   if (buttons) options = buttons.map(([option]) => String(option))
   if (vec) {
     const bounds = name === 'bounds'
-    const sides = bounds ? ['X', 'Y', 'W', 'H'] : ['Left', 'Top', 'Right', 'Bottom']
+    const sides = range ? ['Min', 'Max'] : bounds ? ['X', 'Y', 'W', 'H'] : ['Left', 'Top', 'Right', 'Bottom']
     return (
       <fieldset className="vector">
-        <legend>{bounds ? 'Freeform bounds' : label(name)}</legend>
+        <legend>{bounds ? 'Freeform bounds' : fieldName}</legend>
         <div className="property-pair">
           {sides.map((key, i) => (
             <label key={key}>
               {key}
               <input
-                aria-label={label(name) + ' ' + key}
+                aria-label={fieldName + ' ' + key}
                 type="number"
+                step={range ? 'any' : undefined}
                 placeholder="–"
                 value={Array.isArray(value) ? (value[i] ?? '') : ''}
                 onChange={(e) => {
-                  const v = Array.isArray(value) ? [...value] : bounds ? [0, 0, 200, 100] : [0, 0, 0, 0]
+                  if (range && e.target.value === '' && (i === 1 || !Array.isArray(value)))
+                    return set(undefined)
+                  const v = Array.isArray(value)
+                    ? [...value]
+                    : range
+                      ? [0, 0]
+                      : bounds
+                        ? [0, 0, 200, 100]
+                        : [0, 0, 0, 0]
                   v[i] = Number(e.target.value)
                   set(v)
                 }}
@@ -317,7 +411,7 @@ function Field({
           {color && (
             <input
               type="color"
-              aria-label={'Pick ' + label(name)}
+              aria-label={'Pick ' + fieldName}
               value={/^#([\da-f]{2})?[\da-f]{6}$/i.test(current) ? '#' + current.slice(-6) : '#000000'}
               onChange={(e) =>
                 set('#' + (current.length === 9 ? current.slice(1, 3) : 'FF') + e.target.value.slice(1))
@@ -326,15 +420,32 @@ function Field({
           )}
           <input
             {...common}
-            title={name === 'description' ? current : undefined}
             value={current}
             type={number ? 'number' : 'text'}
             step="any"
-            placeholder="Default"
-            onChange={(e) =>
-              set(number ? (e.target.value === '' ? undefined : Number(e.target.value)) : e.target.value)
+            list={name === 'animSpeedKey' ? id + '-keys' : undefined}
+            placeholder={
+              name === 'clockFormat'
+                ? 'MMM, dd, yyyy, hh:mm a'
+                : name === 'animSpeedKey'
+                  ? 'Static FPS'
+                  : 'Default'
             }
+            onChange={(e) => {
+              const raw = e.target.value
+              if (!raw && (number || name === 'animSpeedKey' || name === 'clockFormat')) return set(undefined)
+              if (name === 'animMinFps' || name === 'animMaxFps')
+                return set(Math.min(30, Math.max(name === 'animMinFps' ? 0 : 1, Number(raw))))
+              set(number ? Number(raw) : raw)
+            }}
           />
+          {name === 'animSpeedKey' && (
+            <datalist id={id + '-keys'}>
+              {['speed_mph', 'speed_kmh', 'car.speed', 'speed', 'engine.rpm', 'pedal.accel'].map((key) => (
+                <option key={key} value={key} />
+              ))}
+            </datalist>
+          )}
         </div>
       )}
     </div>
@@ -359,16 +470,37 @@ export function Inspector({
 }) {
   const [error, fail] = useState('')
   const container = parent(theme.root, node.id)
-  const groups = showTheme ? themeGroups : node.layout ? panelProperties : widgetProperties
+  const groups = showTheme
+    ? themeGroups
+    : node.layout
+      ? panelProperties
+      : node.kind === 'clock'
+        ? clockProperties
+        : node.kind === 'live_map'
+          ? mapProperties
+          : widgetProperties
   function target(t: Theme, key: Section, create = false) {
     if (key === 'theme') return t
     if (key === 'background' || key === 'tokens') return t[key]
+    if (key === 'dayBackground') {
+      if (create) t.background.day ??= {}
+      return t.background.day ?? {}
+    }
     const n = create ? find(t.root, node.id)! : node
     if (key === 'layer') return n
+    if (key === 'day' || key === 'dayStyle') {
+      if (create) {
+        n.day ??= {}
+        if (key === 'dayStyle') n.day.style ??= {}
+      }
+      return (key === 'day' ? n.day : n.day?.style) ?? {}
+    }
     if (create && !n[key]) Object.assign(n, { [key]: key === 'action' ? { type: 'none' } : {} })
     return n[key] ?? {}
   }
   function field(s: Section, name: string) {
+    if (s === 'style' && ['animSpeedKey', 'animMinFps', 'animMaxFps', 'animSpeedRange'].includes(name))
+      s = speedSource(node)
     if (name === 'telemetryKey') {
       return (
         <div className="field stacked">
@@ -428,14 +560,22 @@ export function Inspector({
         name === 'id' && s === 'layer' ? String(value) : undefined,
       )
     }
-    const asset = assetFields[s]?.[name]
+    if (name.endsWith('ColorMatrix'))
+      return <MatrixField key={node.id} name={name} value={Array.isArray(v) ? v : undefined} set={change} />
+    const source =
+      s === 'dayStyle' ? 'style' : s === 'dayBackground' ? 'background' : s === 'day' ? 'layer' : s
+    const asset = assetFields[source]?.[name]
     if (asset) {
       const [kind, Icon] = asset
-      const title = 'Choose ' + label(name)
+      const fallback = source === 'layer' && node.kind === 'live_map'
+      const fieldName =
+        (s.startsWith('day') ? 'Day ' : '') +
+        (fallback ? (name === 'icon' ? 'Fallback Icon' : 'Fallback Image') : label(name))
+      const title = 'Choose ' + fieldName
       const value = String(v ?? '')
       return (
         <div className="field stacked">
-          <span>{label(name)}</span>
+          <span>{fieldName}</span>
           <BrowseButton
             icon={Icon}
             label={title}

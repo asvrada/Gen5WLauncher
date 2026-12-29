@@ -17,6 +17,8 @@ import {
   Maximize2,
   Minimize2,
   Minus,
+  Moon,
+  Sun,
   MousePointer2,
   PanelTop,
   Play,
@@ -145,6 +147,7 @@ function Stage({ s }: { s: Studio }) {
     n = s.node!
   const [zoom, scale] = useState(100)
   const { full } = s
+  const day = s.telemetry['car.day_mode'] === '1'
   const pagers = walk(t.root).filter((x) => x.layout === 'pager')
   const p = parent(t.root, n.id)
   function onPage(id: string, page: number) {
@@ -168,6 +171,15 @@ function Stage({ s }: { s: Studio }) {
         <button className={s.simulate ? 'active' : ''} onClick={() => s.play(true)}>
           <Play />
           Simulate
+        </button>
+        <button
+          aria-label="Day preview"
+          aria-pressed={day}
+          title={day ? 'Switch to night preview' : 'Switch to day preview'}
+          onClick={() => s.sensors({ ...s.telemetry, 'car.day_mode': day ? '0' : '1' })}
+        >
+          {day ? <Sun /> : <Moon />}
+          <span className="optional">{day ? 'Day' : 'Night'}</span>
         </button>
         <button title="Simulate vehicle data" onClick={() => s.open('simulation')}>
           <Activity />

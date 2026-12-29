@@ -15,6 +15,25 @@ export const defaults: Record<string, string> = {
   'conditioning.state': 'off',
   'battery12v.soc': '92',
   'gear.park': '1',
+  'engine.rpm': '850',
+  'engine.oil_temp': '95',
+  'engine.coolant_temp': '89',
+  'engine.boost_psi': '2.5',
+  'engine.power_hp': '32',
+  'engine.torque_lbft': '90',
+  'engine.g_long': '0',
+  'engine.g_lat': '0',
+  'engine.drive_mode': 'NORMAL',
+  'engine.running': '1',
+  'engine.mil': '0',
+  'engine.oil_status': '0',
+  'fuel.level': '68',
+  'fuel.disp_level': '9',
+  'fuel.range': '480',
+  'fuel.avg_economy': '28',
+  'fuel.low_warn': '0',
+  'map.source': 'phone',
+  'car.day_mode': '0',
   parking_brake: '1',
   speed: '0',
   odometer: '18420',
@@ -88,6 +107,11 @@ const aliases: Record<string, string> = {
   hv_utility_mode: 'hv.utility_mode',
   aux12v_soc: 'battery12v.soc',
   gear_park: 'gear.park',
+  'car.speed': 'speed',
+  fuel_range: 'fuel.range',
+  map_source: 'map.source',
+  map_active: 'map.active',
+  car_day_mode: 'car.day_mode',
   driving_restricted: 'driving.restricted',
   climate_temp_driver: 'climate.driver_temp',
   climate_temp_passenger: 'climate.passenger_temp',
@@ -100,12 +124,17 @@ const aliases: Record<string, string> = {
 function canonical(key: string) {
   if (key.startsWith('media_')) key = key.replace('_', '.')
   key = key
-    .replace(/^(hv\.range|speed|odometer)_(mi|km|mph|kmh)$/, '$1')
-    .replace(/^(outside_temp|hv\.battery_temp_min)_[cf]$/, '$1')
+    .replace(/^(hv\.range|fuel\.range|speed|odometer)_(mi|km|mph|kmh)$/, '$1')
+    .replace(/^(outside_temp|hv\.battery_temp_min|engine\.oil_temp|engine\.coolant_temp)_[cf]$/, '$1')
   return Object.hasOwn(aliases, key) ? aliases[key] : key
 }
 const switches: Record<string, string> = {
   'gear.park': 'DRIVE|PARK',
+  'map.active': 'OFF|ACTIVE',
+  'car.day_mode': 'NIGHT|DAY',
+  'engine.running': 'OFF|RUNNING',
+  'engine.mil': 'OK|CHECK ENG',
+  'fuel.low_warn': 'OK|LOW',
   parking_brake: 'RELEASED|EPB ON',
   moving: 'STOPPED|MOVING',
   charging: 'IDLE|CHARGING',
@@ -119,6 +148,14 @@ const switches: Record<string, string> = {
   'door.any_open': 'ALL CLOSED|DOOR OPEN',
 }
 const max: Record<string, number> = {
+  'engine.rpm': 8000,
+  'engine.boost_psi': 25,
+  'engine.power_hp': 350,
+  'engine.torque_lbft': 350,
+  'engine.g_long': 1.5,
+  'engine.g_lat': 1.5,
+  'fuel.avg_economy': 60,
+  'fuel.disp_level': 13,
   'charging.remain_min': 600,
   'climate.fan_speed': 8,
   'climate.auto_level': 3,
@@ -132,6 +169,8 @@ const max: Record<string, number> = {
 }
 const temps = new Set([
   'outside_temp',
+  'engine.oil_temp',
+  'engine.coolant_temp',
   'hv.battery_temp_min',
   'climate.driver_temp',
   'climate.passenger_temp',
@@ -161,6 +200,8 @@ export function sensors(tokens: ThemeTokens, overrides: Record<string, string>) 
     mph = tokens.speedUnit === 'mph'
   for (const corner of ['fl', 'fr', 'rl', 'rr']) values['door.lock.' + corner] ??= values['door.lock_state']
   values['trunk.ptg_state'] ??= values['trunk.open']
+  values['map.active'] = values['map.source'] === 'none' ? '0' : '1'
+  values['gear.position'] ??= values['gear.park'] === '1' ? 'P' : 'D'
   values.moving ??= String(Number(values['gear.park'] === '0' && +values.speed > 0))
   values['hv.plug_state'] ??= values.charging
   values['climate.temp_unit'] = celsius ? 'C' : 'F'
@@ -188,10 +229,11 @@ export function sensors(tokens: ThemeTokens, overrides: Record<string, string>) 
           : celsius
             ? [-20, 60]
             : [0, 140]
+      if (k.startsWith('engine.')) [lo, hi] = celsius ? [0, 150] : [32, 300]
       if (!celsius) value = toF(value)
       const suffix = (unit || '°C').replace(/[cf]$/i, celsius ? 'C' : 'F')
       display = (climate && celsius ? Math.round(value * 2) / 2 : Math.round(value)) + suffix
-    } else if (['speed', 'odometer', 'hv.range'].includes(k)) {
+    } else if (['speed', 'odometer', 'hv.range', 'fuel.range'].includes(k)) {
       const imperial = /_(mph|mi)$/.test(key)
         ? true
         : /_(kmh|km)$/.test(key)
@@ -202,22 +244,32 @@ export function sensors(tokens: ThemeTokens, overrides: Record<string, string>) 
               ? false
               : mph
       if (imperial) value *= 0.621371
-      hi =
-        k === 'speed'
-          ? imperial
-            ? 120
-            : 180
-          : k === 'odometer'
-            ? imperial
-              ? 100000
-              : 160000
-            : imperial
-              ? 350
-              : 550
+      if (k === 'speed') hi = imperial ? 120 : 180
+      else if (k === 'odometer') hi = imperial ? 100000 : 160000
+      else if (k === 'fuel.range') hi = imperial ? 450 : 720
+      else hi = imperial ? 350 : 550
       display =
         Math.round(value) +
         ' ' +
         (unit || (k === 'speed' ? (imperial ? 'mph' : 'km/h') : imperial ? 'mi' : 'km'))
+    } else if (k === 'engine.boost_psi') {
+      const bar = unit.toLowerCase() === 'bar'
+      const kpa = unit.toLowerCase() === 'kpa'
+      value *= bar ? 0.0689476 : kpa ? 6.89476 : 1
+      hi = bar ? 2 : kpa ? 175 : 25
+      display = value.toFixed(bar ? 2 : 1) + ' ' + (unit || 'psi')
+    } else if (k === 'engine.g_lat' || k === 'engine.g_long') {
+      lo = -hi
+      display = value.toFixed(2) + ' ' + (unit || 'G')
+    } else if (k === 'engine.rpm' || k === 'engine.power_hp' || k === 'engine.torque_lbft') {
+      display =
+        Math.round(value) +
+        ' ' +
+        (unit || (k === 'engine.rpm' ? 'rpm' : k === 'engine.power_hp' ? 'hp' : 'lb-ft'))
+    } else if (k === 'fuel.level') display = raw + (unit || '%')
+    else if (k === 'fuel.avg_economy') {
+      const suffix = unit || values['fuel.avg_economy_unit']
+      display = suffix ? raw + ' ' + suffix : raw
     } else if (['hev.average', 'hev.secondary'].includes(k)) {
       const u = unit || (mph ? 'mpg' : 'km/L')
       if (/l\/?100/i.test(u)) {
@@ -271,7 +323,9 @@ export function sensors(tokens: ThemeTokens, overrides: Record<string, string>) 
     const sensor = read(k, n.unit)
     let min = n.minValue ?? sensor.lo,
       max = n.maxValue ?? sensor.hi
-    if (temps.has(canonical(k)) && celsius === max > (canonical(k).startsWith('climate.') ? 42 : 75)) {
+    const key = canonical(k)
+    const fahrenheitThreshold = key.startsWith('climate.') ? 42 : key.startsWith('engine.') ? 180 : 75
+    if (temps.has(key) && celsius === max > fahrenheitThreshold) {
       min = celsius ? toC(min) : toF(min)
       max = celsius ? toC(max) : toF(max)
     }

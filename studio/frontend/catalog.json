@@ -59,6 +59,46 @@
     {
       "display": "Utility Mode Active",
       "expression": "hv.utility_mode"
+    },
+    {
+      "display": "Engine Running",
+      "expression": "engine.running"
+    },
+    {
+      "display": "N Mode Active",
+      "expression": "engine.drive_mode == 'N'"
+    },
+    {
+      "display": "Low Fuel Warning",
+      "expression": "fuel.low_warn"
+    },
+    {
+      "display": "Check Engine MIL Active",
+      "expression": "engine.mil"
+    },
+    {
+      "display": "Live Map Active",
+      "expression": "map.active"
+    },
+    {
+      "display": "No Live Map (Fallback)",
+      "expression": "!map.active"
+    },
+    {
+      "display": "Phone Map Active",
+      "expression": "map.source == 'phone'"
+    },
+    {
+      "display": "Car Map Active",
+      "expression": "map.source == 'car'"
+    },
+    {
+      "display": "Daytime Mode",
+      "expression": "car.day_mode"
+    },
+    {
+      "display": "Nighttime Mode",
+      "expression": "!car.day_mode"
     }
   ],
   "themeCategories": [
@@ -671,6 +711,16 @@
       "defaultIcon": "icons/radio.svg",
       "defaultTitle": "Radio FM/AM",
       "defaultSubtitle": "Broadcast Radio",
+      "defaultSensorKey": "",
+      "isHeader": false
+    },
+    {
+      "display": "Radio / SiriusXM Diagnostics",
+      "actionType": "sxm_info",
+      "cmd": "",
+      "defaultIcon": "icons/radio.svg",
+      "defaultTitle": "Radio Info",
+      "defaultSubtitle": "FM / HD / SXM Diagnostics",
       "defaultSensorKey": "",
       "isHeader": false
     },
@@ -2690,6 +2740,177 @@
     },
     {
       "key": "",
+      "display": "────  GAS / ICE & PERFORMANCE (N-SERIES)  ────",
+      "defaultUnit": "",
+      "defaultMin": 0,
+      "defaultMax": 1,
+      "isHeader": true,
+      "dropdownLabel": "────  GAS / ICE & PERFORMANCE (N-SERIES)  ────"
+    },
+    {
+      "key": "engine.rpm",
+      "display": "Engine RPM",
+      "defaultUnit": "rpm",
+      "defaultMin": 0,
+      "defaultMax": 8000,
+      "isHeader": false,
+      "dropdownLabel": "engine.rpm — Engine RPM"
+    },
+    {
+      "key": "engine.oil_temp",
+      "display": "Engine Oil Temp (Auto °C / °F from Car)",
+      "defaultUnit": "",
+      "defaultMin": 0,
+      "defaultMax": 150,
+      "isHeader": false,
+      "dropdownLabel": "engine.oil_temp — Engine Oil Temp (Auto °C / °F from Car)"
+    },
+    {
+      "key": "engine.coolant_temp",
+      "display": "Engine Coolant Temp (Auto °C / °F from Car)",
+      "defaultUnit": "",
+      "defaultMin": 0,
+      "defaultMax": 150,
+      "isHeader": false,
+      "dropdownLabel": "engine.coolant_temp — Engine Coolant Temp (Auto °C / °F from Car)"
+    },
+    {
+      "key": "engine.boost_psi",
+      "display": "Estimated Turbo Boost (PSI)",
+      "defaultUnit": "psi",
+      "defaultMin": 0,
+      "defaultMax": 25,
+      "isHeader": false,
+      "dropdownLabel": "engine.boost_psi — Estimated Turbo Boost (PSI)"
+    },
+    {
+      "key": "engine.power_hp",
+      "display": "Estimated Engine Power (HP)",
+      "defaultUnit": "hp",
+      "defaultMin": 0,
+      "defaultMax": 350,
+      "isHeader": false,
+      "dropdownLabel": "engine.power_hp — Estimated Engine Power (HP)"
+    },
+    {
+      "key": "engine.torque_lbft",
+      "display": "Estimated Engine Torque (lb-ft)",
+      "defaultUnit": "lb-ft",
+      "defaultMin": 0,
+      "defaultMax": 350,
+      "isHeader": false,
+      "dropdownLabel": "engine.torque_lbft — Estimated Engine Torque (lb-ft)"
+    },
+    {
+      "key": "engine.g_long",
+      "display": "Longitudinal G-Force (G)",
+      "defaultUnit": "G",
+      "defaultMin": -2,
+      "defaultMax": 2,
+      "isHeader": false,
+      "dropdownLabel": "engine.g_long — Longitudinal G-Force (G)"
+    },
+    {
+      "key": "engine.g_lat",
+      "display": "Lateral G-Force (G)",
+      "defaultUnit": "G",
+      "defaultMin": -2,
+      "defaultMax": 2,
+      "isHeader": false,
+      "dropdownLabel": "engine.g_lat — Lateral G-Force (G)"
+    },
+    {
+      "key": "engine.drive_mode",
+      "display": "Drive Mode (NORMAL / SPORT / ECO / N / CUSTOM)",
+      "defaultUnit": "",
+      "defaultMin": 0,
+      "defaultMax": 13,
+      "isHeader": false,
+      "dropdownLabel": "engine.drive_mode — Drive Mode (NORMAL / SPORT / ECO / N / CUSTOM)"
+    },
+    {
+      "key": "engine.running",
+      "display": "Engine Running (RUNNING / OFF)",
+      "defaultUnit": "",
+      "defaultMin": 0,
+      "defaultMax": 1,
+      "isHeader": false,
+      "dropdownLabel": "engine.running — Engine Running (RUNNING / OFF)"
+    },
+    {
+      "key": "engine.mil",
+      "display": "Check Engine Light MIL (OK / CHECK ENG)",
+      "defaultUnit": "",
+      "defaultMin": 0,
+      "defaultMax": 1,
+      "isHeader": false,
+      "dropdownLabel": "engine.mil — Check Engine Light MIL (OK / CHECK ENG)"
+    },
+    {
+      "key": "engine.oil_status",
+      "display": "Engine Oil Status (raw)",
+      "defaultUnit": "",
+      "defaultMin": 0,
+      "defaultMax": 3,
+      "isHeader": false,
+      "dropdownLabel": "engine.oil_status — Engine Oil Status (raw)"
+    },
+    {
+      "key": "fuel.level",
+      "display": "Fuel Tank Level (%)",
+      "defaultUnit": "%",
+      "defaultMin": 0,
+      "defaultMax": 100,
+      "isHeader": false,
+      "dropdownLabel": "fuel.level — Fuel Tank Level (%)"
+    },
+    {
+      "key": "fuel.disp_level",
+      "display": "Fuel Display Level",
+      "defaultUnit": "",
+      "defaultMin": 0,
+      "defaultMax": 100,
+      "isHeader": false,
+      "dropdownLabel": "fuel.disp_level — Fuel Display Level"
+    },
+    {
+      "key": "fuel.range",
+      "display": "Fuel Range / DTE (Auto mi / km from Car)",
+      "defaultUnit": "",
+      "defaultMin": 0,
+      "defaultMax": 600,
+      "isHeader": false,
+      "dropdownLabel": "fuel.range — Fuel Range / DTE (Auto mi / km from Car)"
+    },
+    {
+      "key": "fuel.avg_economy",
+      "display": "Average Fuel Economy",
+      "defaultUnit": "",
+      "defaultMin": 0,
+      "defaultMax": 60,
+      "isHeader": false,
+      "dropdownLabel": "fuel.avg_economy — Average Fuel Economy"
+    },
+    {
+      "key": "fuel.low_warn",
+      "display": "Low Fuel Warning (OK / LOW)",
+      "defaultUnit": "",
+      "defaultMin": 0,
+      "defaultMax": 1,
+      "isHeader": false,
+      "dropdownLabel": "fuel.low_warn — Low Fuel Warning (OK / LOW)"
+    },
+    {
+      "key": "gear.position",
+      "display": "Gear Position (P / R / N / D)",
+      "defaultUnit": "",
+      "defaultMin": 0,
+      "defaultMax": 7,
+      "isHeader": false,
+      "dropdownLabel": "gear.position — Gear Position (P / R / N / D)"
+    },
+    {
+      "key": "",
       "display": "\u2500\u2500\u2500\u2500  SPEED, DRIVE, GEAR \u0026 PEDALS  \u2500\u2500\u2500\u2500",
       "defaultUnit": "",
       "defaultMin": 0,
@@ -3569,6 +3790,42 @@
       "defaultMax": 3,
       "isHeader": false,
       "dropdownLabel": "profile.id \u2014 Active Car Driver Profile ID (1 / 2 / 0)"
+    },
+    {
+      "key": "",
+      "display": "────  NAVIGATION, MAP & DISPLAY  ────",
+      "defaultUnit": "",
+      "defaultMin": 0,
+      "defaultMax": 1,
+      "isHeader": true,
+      "dropdownLabel": "────  NAVIGATION, MAP & DISPLAY  ────"
+    },
+    {
+      "key": "map.active",
+      "display": "Live Map Active (ACTIVE / OFF)",
+      "defaultUnit": "",
+      "defaultMin": 0,
+      "defaultMax": 1,
+      "isHeader": false,
+      "dropdownLabel": "map.active — Live Map Active (ACTIVE / OFF)"
+    },
+    {
+      "key": "map.source",
+      "display": "Active Live Map Source (phone / car / none)",
+      "defaultUnit": "",
+      "defaultMin": 0,
+      "defaultMax": 2,
+      "isHeader": false,
+      "dropdownLabel": "map.source — Active Live Map Source (phone / car / none)"
+    },
+    {
+      "key": "car.day_mode",
+      "display": "Car Display Day Mode (DAY / NIGHT)",
+      "defaultUnit": "",
+      "defaultMin": 0,
+      "defaultMax": 1,
+      "isHeader": false,
+      "dropdownLabel": "car.day_mode — Car Display Day Mode (DAY / NIGHT)"
     }
   ],
   "fontPresets": [
@@ -3580,12 +3837,176 @@
     "serif",
     "monospace"
   ],
+  "mapTintPresets": [
+    {
+      "display": "Original (No Tint)",
+      "key": "none",
+      "matrix": null
+    },
+    {
+      "display": "Midnight Cyan",
+      "key": "midnight_cyan",
+      "matrix": [
+        0.62,
+        0,
+        0.12,
+        0,
+        -10,
+        0,
+        0.88,
+        0.18,
+        0,
+        2,
+        0.04,
+        0.22,
+        1.15,
+        0,
+        18,
+        0,
+        0,
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "display": "Obsidian Circuit",
+      "key": "obsidian_circuit",
+      "matrix": [
+        0.55,
+        0.05,
+        0.08,
+        0,
+        -18,
+        0.04,
+        0.72,
+        0.16,
+        0,
+        -10,
+        0.08,
+        0.18,
+        1.05,
+        0,
+        6,
+        0,
+        0,
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "display": "Emerald EV",
+      "key": "emerald_ev",
+      "matrix": [
+        0.58,
+        0.08,
+        0.04,
+        0,
+        -12,
+        0.06,
+        1.08,
+        0.1,
+        0,
+        8,
+        0.04,
+        0.18,
+        0.82,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "display": "Amber Tactical",
+      "key": "amber_tactical",
+      "matrix": [
+        1.14,
+        0.14,
+        0,
+        0,
+        10,
+        0.1,
+        0.86,
+        0.04,
+        0,
+        -2,
+        0,
+        0.06,
+        0.52,
+        0,
+        -16,
+        0,
+        0,
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "display": "Monochrome Dark",
+      "key": "monochrome_dark",
+      "matrix": [
+        0.24,
+        0.48,
+        0.09,
+        0,
+        -12,
+        0.24,
+        0.48,
+        0.09,
+        0,
+        -12,
+        0.24,
+        0.48,
+        0.09,
+        0,
+        -10,
+        0,
+        0,
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "display": "Soft Day Light",
+      "key": "soft_day_light",
+      "matrix": [
+        0.96,
+        0.02,
+        0.02,
+        0,
+        14,
+        0.02,
+        0.97,
+        0.02,
+        0,
+        16,
+        0.02,
+        0.04,
+        0.98,
+        0,
+        18,
+        0,
+        0,
+        0,
+        1,
+        0
+      ]
+    }
+  ],
   "widgetKinds": [
     "text",
     "progress_bar",
     "soc_ring",
     "icon",
     "image",
+    "live_map",
     "clock",
     "telemetry_badge",
     "switcher_status",

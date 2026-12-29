@@ -29,6 +29,8 @@ function assetChoices(assets: string[], kind?: AssetTarget['kind']) {
       return files.filter(isGif)
     case 'video':
       return files.filter(isVideo)
+    case 'mask':
+      return files.filter((path) => /\.png$/i.test(path))
     case 'raster':
     case 'image':
       return files.filter(

@@ -34,8 +34,18 @@ export type ThemeTokens = {
   dangerColor: string
 }
 
-export type BackgroundSpec = {
+export type AnimSpeedSpec = {
+  animSpeedKey?: string
+  animMinFps?: number
+  animMaxFps?: number
+  animSpeedRange?: number[]
+}
+
+export type BackgroundSpec = AnimSpeedSpec & {
   type: string
+  day?: Partial<BackgroundSpec>
+  posterAsset?: string
+  animAsset?: string
   primaryColor: string
   secondaryColor: string
   accentColor: string
@@ -49,7 +59,7 @@ export type BackgroundSpec = {
   speed?: number
 }
 
-export type LayoutNode = {
+export type LayoutNode = AnimSpeedSpec & {
   id: string
   type?: string
   kind?: string
@@ -79,9 +89,14 @@ export type LayoutNode = {
   minValue?: number
   maxValue?: number
   orientation?: string
+  clockFormat?: string
+  clockUppercase?: boolean
+  showDate?: boolean
   showText?: boolean
   wrapText?: boolean
   maxLines?: number
+  mapSource?: string
+  day?: { icon?: string; bitmapAsset?: string; style?: WidgetStyle }
   scaleType?: string
   bitmapAsset?: string
   marginPx?: number[]
@@ -94,10 +109,12 @@ export type LayoutNode = {
   children?: LayoutNode[]
 }
 
-export type WidgetStyle = {
+export type WidgetStyle = AnimSpeedSpec & {
   transparent?: boolean
   bgColor?: string
   bgEndColor?: string
+  gradientEndColor?: string
+  animAsset?: string
   gradientAngle?: number
   pressedColor?: string
   borderColor?: string
@@ -120,6 +137,12 @@ export type WidgetStyle = {
   bgAnimAsset?: string
   bgAnimFps?: number
   bgDimAlpha?: number
+  mapMask?: string
+  mapMaskCar?: string
+  phoneColorMatrix?: number[]
+  phoneDayColorMatrix?: number[]
+  carColorMatrix?: number[]
+  carDayColorMatrix?: number[]
   paddingPx?: number[]
 }
 
@@ -146,7 +169,7 @@ export type IndicatorStyle = {
   activeDotWidthPx?: number
 }
 
-export type AnimationSpec = {
+export type AnimationSpec = AnimSpeedSpec & {
   pressScale?: number
   enterDelayMs?: number
   enterDurationMs?: number

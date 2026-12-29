@@ -56,10 +56,13 @@ export function blank(name = 'Untitled theme'): Theme {
   }
 }
 
-function aliases(target: unknown, keys: Record<string, string>) {
-  const value = record(target)
+function aliases(target: unknown, keys: Record<string, string>, mode: 'copy' | 'move' = 'copy') {
+  const data = record(target)
   for (const [from, to] of Object.entries(keys)) {
-    if (value[from] != null && value[to] == null) value[to] = value[from]
+    const current = data[to]
+    const blank = mode === 'move' && typeof current === 'string' && !current.trim()
+    if (data[from] != null && (current == null || blank)) data[to] = data[from]
+    if (mode === 'move') delete data[from]
   }
 }
 function insets(value: unknown) {
@@ -73,12 +76,23 @@ function normalizeNode(node: LayoutNode, depth: number, ids = new Set<string>())
   record(node)
   if (depth > 64) throw new PackError('Layout is too deep.')
   node.style ??= {}
-  aliases(node.style, {
+  const styleAliases = {
     gradientEndColor: 'bgEndColor',
     fontSizePx: 'titleSizePx',
     animAsset: 'bgAnimAsset',
     animFps: 'bgAnimFps',
-  })
+  }
+  aliases(node.style, styleAliases)
+  if (node.day != null) {
+    validateFields(node.day, 'day')
+    if (node.day.style != null) {
+      aliases(node.day.style, styleAliases, 'move')
+      validateFields(node.day.style, 'style')
+    }
+  }
+  if ((node.kind ?? node.type) === 'clock') {
+    aliases(node, { format: 'clockFormat', uppercase: 'clockUppercase' }, 'move')
+  }
   if (node.paddingPx != null) node.paddingPx = insets(node.paddingPx)
   if (node.marginPx != null) node.marginPx = insets(node.marginPx)
   if (node.style.paddingPx != null) node.style.paddingPx = insets(node.style.paddingPx)
@@ -144,7 +158,12 @@ export function layoutFrom(input: unknown) {
     const obj = record(layout[key])
     for (const [prop, value] of Object.entries(defaults[key])) obj[prop] ??= value
   }
-  aliases(layout.background, { posterAsset: 'bitmapAsset', animAsset: 'framesDir' })
+  const backgroundAliases = { posterAsset: 'bitmapAsset', animAsset: 'framesDir' }
+  aliases(layout.background, backgroundAliases)
+  if (layout.background.day != null) {
+    aliases(layout.background.day, backgroundAliases, 'move')
+    validateFields(layout.background.day, 'background')
+  }
   validateFields(layout.tokens, 'tokens')
   validateFields(layout.background, 'background')
   normalizeNode(layout.root, 0)
@@ -153,7 +172,9 @@ export function layoutFrom(input: unknown) {
   return layout
 }
 
+const rateFields = 'animSpeedKey animMinFps animMaxFps animSpeedRange'
 const propertyOrder = {
+  day: ['icon', 'bitmapAsset', 'style'],
   theme:
     'formatVersion id name author version revision category minAppVersion compatibleVersions createdAt updatedAt description referenceWidth referenceHeight tokens background root pages'.split(
       ' ',
@@ -163,21 +184,23 @@ const propertyOrder = {
       ' ',
     ),
   background:
-    'type primaryColor secondaryColor accentColor secondaryAccentColor dimColor bitmapAsset framesDir gifAsset videoAsset fps speed'.split(
+    `type primaryColor secondaryColor accentColor secondaryAccentColor dimColor bitmapAsset framesDir gifAsset videoAsset fps speed day ${rateFields}`.split(
       ' ',
     ),
-  node: 'id type kind layout pageTitle swipeEnabled visibleWhen hideMode showDots columns rows gapPx paddingPx bounds width height flexWeight colSpan rowSpan title subtitle icon animIcon badgeText telemetryKey unit minValue maxValue orientation showText wrapText maxLines scaleType bitmapAsset marginPx horizontalAlign verticalAlign style indicator animation action children'.split(
+  node: `id type kind layout pageTitle swipeEnabled visibleWhen hideMode showDots columns rows gapPx paddingPx bounds width height flexWeight colSpan rowSpan title subtitle icon animIcon badgeText telemetryKey unit minValue maxValue orientation showText wrapText maxLines scaleType bitmapAsset marginPx horizontalAlign verticalAlign style indicator animation action children clockFormat clockUppercase showDate mapSource day ${rateFields}`.split(
     ' ',
   ),
   style:
-    'transparent bgColor bgEndColor gradientAngle pressedColor borderColor accentColor textColor subTextColor iconTint borderWidthPx cornerRadiusPx iconSizePx titleSizePx subtitleSizePx textAlign verticalAlign fontFamily fontWeight fontItalic opacity bgBitmapAsset bgAnimAsset bgAnimFps bgDimAlpha paddingPx'.split(
+    `transparent bgColor bgEndColor gradientAngle pressedColor borderColor accentColor textColor subTextColor iconTint borderWidthPx cornerRadiusPx iconSizePx titleSizePx subtitleSizePx textAlign verticalAlign fontFamily fontWeight fontItalic opacity bgBitmapAsset bgAnimAsset bgAnimFps bgDimAlpha paddingPx phoneColorMatrix phoneDayColorMatrix carColorMatrix carDayColorMatrix mapMask mapMaskCar ${rateFields}`.split(
       ' ',
     ),
   indicator:
     'mode align activeFillColor inactiveFillColor activeBorderColor inactiveBorderColor activeTextColor inactiveTextColor fontFamily fontWeight fontItalic textSizePx cornerRadiusPx borderWidthPx gapPx padXPx padYPx dotWidthPx dotHeightPx activeDotWidthPx'.split(
       ' ',
     ),
-  animation: 'pressScale enterDelayMs enterDurationMs idleEffect idleSpeed idleIntensity'.split(' '),
+  animation: `pressScale enterDelayMs enterDurationMs idleEffect idleSpeed idleIntensity ${rateFields}`.split(
+    ' ',
+  ),
   action:
     'type package class intentAction extraKey extraType extraVal extraIntKey extraIntValue fallbackPackage fallbackClass cmd'.split(
       ' ',
@@ -185,15 +208,26 @@ const propertyOrder = {
 }
 
 const numberFields = new Set(
-  'activeDotWidthPx bgAnimFps bgDimAlpha borderWidthPx colSpan columns cornerRadiusPx dotHeightPx dotWidthPx enterDelayMs enterDurationMs extraIntValue flexWeight formatVersion fps gapPx gradientAngle height iconSizePx idleIntensity idleSpeed maxLines maxValue minValue opacity padXPx padYPx pressScale referenceHeight referenceWidth revision rowSpan rows speed subtitleSizePx textSizePx titleSizePx width'.split(
+  'animMinFps animMaxFps activeDotWidthPx bgAnimFps bgDimAlpha borderWidthPx colSpan columns cornerRadiusPx dotHeightPx dotWidthPx enterDelayMs enterDurationMs extraIntValue flexWeight formatVersion fps gapPx gradientAngle height iconSizePx idleIntensity idleSpeed maxLines maxValue minValue opacity padXPx padYPx pressScale referenceHeight referenceWidth revision rowSpan rows speed subtitleSizePx textSizePx titleSizePx width'.split(
     ' ',
   ),
 )
 const booleanFields = new Set(
-  'fontItalic showDots showSystemBar showText swipeEnabled transparent wrapText'.split(' '),
+  'clockUppercase showDate fontItalic showDots showSystemBar showText swipeEnabled transparent wrapText'.split(
+    ' ',
+  ),
 )
-const vectorFields = new Set('bounds marginPx paddingPx'.split(' '))
-const objectFields = new Set('action animation background indicator root style tokens'.split(' '))
+const vectorLengths = new Map([
+  ['bounds', 4],
+  ['marginPx', 4],
+  ['paddingPx', 4],
+  ['animSpeedRange', 2],
+  ['phoneColorMatrix', 20],
+  ['phoneDayColorMatrix', 20],
+  ['carColorMatrix', 20],
+  ['carDayColorMatrix', 20],
+])
+const objectFields = new Set('action animation background day indicator root style tokens'.split(' '))
 
 function validateFields(obj: unknown, section: keyof typeof propertyOrder) {
   const data = record(obj)
@@ -210,8 +244,8 @@ function validateFields(obj: unknown, section: keyof typeof propertyOrder) {
     let valid: boolean
     if (booleanFields.has(key)) valid = typeof value === 'boolean'
     else if (numberFields.has(key)) valid = Number.isFinite(value)
-    else if (vectorFields.has(key))
-      valid = Array.isArray(value) && value.length === 4 && value.every(Number.isFinite)
+    else if (vectorLengths.has(key))
+      valid = Array.isArray(value) && value.length === vectorLengths.get(key) && value.every(Number.isFinite)
     else if (key === 'compatibleVersions')
       valid = Array.isArray(value) && value.every((v) => typeof v === 'string')
     else if (key === 'children' || key === 'pages') valid = Array.isArray(value)
@@ -283,29 +317,41 @@ export function referenced(source: Theme, assets: Files) {
   }
   const bg = layout.background
   const type = bg.type.toLowerCase()
-  if (!['image', 'bitmap', 'video'].includes(type)) delete bg.bitmapAsset
-  if (!['gif', 'animated_gif'].includes(type)) delete bg.gifAsset
-  if (type !== 'video') delete bg.videoAsset
-  if (
-    bg.videoAsset ||
-    bg.gifAsset ||
-    !['animated_frames', 'frames', 'frame_loop', 'sequence', 'gif', 'animated_gif', 'video'].includes(type)
-  )
-    delete bg.framesDir
-  add(bg.bitmapAsset)
-  add(bg.gifAsset || bg.videoAsset || bg.framesDir, true)
+  for (const look of [bg, bg.day]) {
+    if (!look) continue
+    if (!['image', 'bitmap', 'video'].includes(type)) delete look.bitmapAsset
+    if (!['gif', 'animated_gif'].includes(type)) delete look.gifAsset
+    if (type !== 'video') delete look.videoAsset
+    if (
+      look.videoAsset ||
+      look.gifAsset ||
+      !['animated_frames', 'frames', 'frame_loop', 'sequence', 'gif', 'animated_gif', 'video'].includes(type)
+    )
+      delete look.framesDir
+    add(look.bitmapAsset)
+    add(look.gifAsset || look.videoAsset || look.framesDir, true)
+  }
   function visit(n: LayoutNode) {
     if (n.type === 'panel' || nonIcons.has(n.kind?.toLowerCase() ?? '')) {
       delete n.icon
       delete n.animIcon
       delete n.bitmapAsset
+      if (n.day) {
+        delete n.day.icon
+        delete n.day.bitmapAsset
+      }
     }
-    add(n.style?.bgBitmapAsset)
-    add(n.style?.bgAnimAsset, true)
+    for (const look of [n, n.day]) {
+      if (!look) continue
+      add(look.icon)
+      add(look.bitmapAsset)
+      add(look.style?.bgBitmapAsset)
+      add(look.style?.bgAnimAsset, true)
+      add(look.style?.mapMask)
+      add(look.style?.mapMaskCar)
+    }
     for (const font of [n.style?.fontFamily, n.indicator?.fontFamily])
       if (font && /\.[to]tf$/i.test(font)) add(font)
-    add(n.icon)
-    add(n.bitmapAsset)
     add(n.animIcon, true)
     n.children?.forEach(visit)
   }

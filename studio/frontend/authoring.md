@@ -36,7 +36,7 @@ Follow every schema, file-structure, security, and rendering rule below strictly
   - Car USB Live Preview Slot: `<USB>/Gen5WLauncher/pack/layout.json`.
 - **Theme ID Sanitization:** `id` must be lowercase `[a-z0-9_-]` (max 48 chars), matching its folder name in multi-theme packs.
 - **Valid Categories (`category`):** `"EV & Telemetry"`, `"Minimal"`, `"OEM+"`, `"Sports / Performance"`, `"Animated"`, `"Anime / Gaming"`, `"Nature"`, `"Dark / AMOLED"`, `"Utility"`, `"Other"`
-- **Recommended Compatibility Fields:** `"formatVersion": 2`, `"minAppVersion": "0.4.0"`, `"compatibleVersions": ["0.4.0+"]`.
+- **Recommended Compatibility Fields:** `"formatVersion": 2`, `"minAppVersion": "0.6.8"`, `"compatibleVersions": ["0.6.8+"]`.
 - **Strict Security Validator (`ThemePackageService` / `SafeThemeZipExtractor`):**
   - Allowed file extensions ONLY: `.json`, `.svg`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.ttf`, `.otf`.
   - `.json` files are ONLY allowed at root `layout.json`, root `manifest.json`, and `anim/<slot>/frames.json`.
@@ -101,14 +101,18 @@ The `root` node and any grouping container use `"type": "panel"` with one of 5 `
   - Setting `"action": { ... }` on that `panel` makes the **entire card** interactive (press scale + ripple/highlight), while you freely compose `text`, `progress_bar`, `soc_ring`, and `icon` children inside it (leave child `action` omitted or `{"type": "none"}`).
 
 ## 5. Widget Kinds (`kind`), `style`, `indicator`, & `animation` Schema
-Supported leaf widget `kind` values (omit `type` or set `"type": "widget"`): `"text"`, `"progress_bar"`, `"soc_ring"`, `"icon"`, `"image"`, `"clock"`, `"telemetry_badge"`, `"switcher_status"`, `"action_pill"`, `"ev_hero"`, `"tile"`, `"page_indicator"`, `"label"`, `"divider"`, `"spacer"`
+Supported leaf widget `kind` values (omit `type` or set `"type": "widget"`): `"text"`, `"progress_bar"`, `"soc_ring"`, `"icon"`, `"image"`, `"live_map"`, `"clock"`, `"telemetry_badge"`, `"switcher_status"`, `"action_pill"`, `"ev_hero"`, `"tile"`, `"page_indicator"`, `"label"`, `"divider"`, `"spacer"`
 - `"text"` (alias `"sensor"`, `"label"`): Single or two-line typography/telemetry readout (`title`, optional `subtitle`, `telemetryKey`, `unit`, `wrapText`).
 - `"progress_bar"`: Horizontal or vertical live telemetry bar (`telemetryKey`, `minValue`, `maxValue`, `orientation`: `"horizontal" | "vertical"`, `showText`: `true | false`, `style.bgColor` track, `style.accentColor` -> `style.bgEndColor` fill gradient).
 - `"soc_ring"`: Circular arc gauge with live center value (`telemetryKey`, `minValue`, `maxValue`, `title`, `subtitle`, `style.iconSizePx` = ring diameter in px, default `88`).
 - `"icon"` / `"image"`: Renders SVG (`icon`: `"icons/ev.svg"` with optional `style.iconTint`) or raster image (`bitmapAsset`: `"img/photo.png"`, `scaleType`: `"fit" | "cover"`, `style.iconSizePx`).
   - **Live Album Artwork (`telemetryKey: "media.art"`):** Set `"kind": "image"`, `"telemetryKey": "media.art"`, `"icon": "icons/disc.svg"` (fallback icon when idle or on older launchers), and `"scaleType": "cover"` with `style.cornerRadiusPx` to display live rounded album art from CarPlay, Android Auto, Bluetooth, USB Music, or Nature Sounds.
   - **Dynamic Play/Pause Icon (`telemetryKey: "media.playing"`):** Set `"kind": "icon"`, `"icon": "icons/play.svg"`, `"telemetryKey": "media.playing"`, and `"action": {"type": "preset", "cmd": "media_play_pause"}` — the icon automatically swaps between `icons/play.svg` and `icons/pause.svg` in real time.
-- `"clock"`: Live time (`h:mm a`) + uppercase date (`EEE, MMM d`); customizable via `style.titleSizePx`, `style.subtitleSizePx`, `style.textColor`, `style.accentColor`, `style.fontFamily`.
+- `"clock"` displays local time and a date by default. Use `"showDate": false` to hide the date. A nonempty `clockFormat` produces one line using an Android `SimpleDateFormat` pattern. For example, `{"id":"time","kind":"clock","clockFormat":"EEE HH:mm:ss","clockUppercase":true}`. Invalid patterns fall back to `h:mm a`. Use `style.titleSizePx` for time and `style.subtitleSizePx` for the date.
+- `"live_map"` reserves a fixed rectangle. Use `"mapSource":"auto"` for phone first, then car navigation. Use `"phone"` or `"car"` to restrict the source. Supply `bitmapAsset` or `icon` as the fallback with `scaleType` set to `fit` or `cover`. For example, `{"id":"nav","kind":"live_map","bounds":[40,40,640,380],"mapSource":"auto","icon":"icons/navi.svg","action":{"type":"preset","cmd":"map"}}`.
+  - Use transparent PNGs in `style.mapMask` and `style.mapMaskCar`. A color matrix has 20 numbers in four rows of five. The supported style keys are `phoneColorMatrix`, `phoneDayColorMatrix`, `carColorMatrix` and `carDayColorMatrix`. Studio shows sample navigation data. The vehicle needs a compatible source.
+- The base theme supplies the night look. Use `background.day` for daytime background colors or media of the same type. Use a layer's `day` object for alternate assets or style, such as `"day":{"icon":"icons/home.svg","style":{"textColor":"#FF112233"}}`. Keep sizes and positions in the base layer.
+- To vary the frame rate of a frame sequence, set `"animSpeedKey":"speed_kmh","animSpeedRange":[0,100],"animMinFps":0,"animMaxFps":24` on the theme background or on the layer style for card backgrounds and animated icons. Use an increasing pair of values. The launcher limits playback to 30 FPS and pauses at zero. A day override can change these fields.
 - `"telemetry_badge"`: Compact top-bar sensor pill (uppercase `title` label above live `telemetryKey` value).
 - `"tile"`: Ready-made action/telemetry card with `icon`, `title`, `subtitle`, optional top-right `badgeText` pill, and `action`.
 - `"action_pill"`: Compact horizontal capsule button (`icon` + `title` + optional `subtitle`, default `cornerRadiusPx: 999`).
@@ -201,6 +205,26 @@ Supported leaf widget `kind` values (omit `type` or set `"type": "widget"`): `"t
 - `hev.average` — Hybrid Average Fuel Economy (Auto Car MPG / km/L / L/100km; optional unit override) (unit: `auto`, gauge range: `0`..`60`)
 - `hev.secondary` — Hybrid Current Drive Fuel Economy (Auto Car Unit; optional unit override) (unit: `auto`, gauge range: `0`..`60`)
 - `hev.secondary_label` — Hybrid Secondary Economy Label (Drive Avg) (unit: `auto`, gauge range: `0`..`1`)
+
+#### Engine, fuel and gear
+- `engine.rpm` means Engine RPM. The default range is 0 to 8000 rpm.
+- `engine.oil_temp` means Engine Oil Temp (Auto °C / °F from Car). The default range is 0 to 150.
+- `engine.coolant_temp` means Engine Coolant Temp (Auto °C / °F from Car). The default range is 0 to 150.
+- `engine.boost_psi` means Estimated Turbo Boost (PSI). The default range is 0 to 25 psi.
+- `engine.power_hp` means Estimated Engine Power (HP). The default range is 0 to 350 hp.
+- `engine.torque_lbft` means Estimated Engine Torque (lb-ft). The default range is 0 to 350 lb-ft.
+- `engine.g_long` means Longitudinal G-Force (G). The default range is -2 to 2 G.
+- `engine.g_lat` means Lateral G-Force (G). The default range is -2 to 2 G.
+- `engine.drive_mode` means Drive Mode (NORMAL / SPORT / ECO / N / CUSTOM). The default range is 0 to 13.
+- `engine.running` means Engine Running (RUNNING / OFF). The default range is 0 to 1.
+- `engine.mil` means Check Engine Light MIL (OK / CHECK ENG). The default range is 0 to 1.
+- `engine.oil_status` means Engine Oil Status (raw). The default range is 0 to 3.
+- `fuel.level` means Fuel Tank Level (%). The default range is 0 to 100 %.
+- `fuel.disp_level` means Fuel Display Level. The default range is 0 to 100.
+- `fuel.range` means Fuel Range / DTE (Auto mi / km from Car). The default range is 0 to 600.
+- `fuel.avg_economy` means Average Fuel Economy. The default range is 0 to 60.
+- `fuel.low_warn` means Low Fuel Warning (OK / LOW). The default range is 0 to 1.
+- `gear.position` means Gear Position (P / R / N / D). The default range is 0 to 7.
 
 #### SPEED, DRIVE, GEAR & PEDALS
 - `speed` — Vehicle Speed (Uses Theme Unit) (unit: `auto`, gauge range: `0`..`180`)
@@ -306,6 +330,11 @@ Supported leaf widget `kind` values (omit `type` or set `"type": "widget"`): `"t
 - `profile.name` — Active Car Driver Profile Name (e.g. Alex / Driver 1 / Guest) (unit: `auto`, gauge range: `0`..`1`)
 - `profile.id` — Active Car Driver Profile ID (1 / 2 / 0) (unit: `auto`, gauge range: `0`..`3`)
 
+#### Navigation and display
+- `map.active` means Live Map Active (ACTIVE / OFF). The default range is 0 to 1.
+- `map.source` means Active Live Map Source (phone / car / none). The default range is 0 to 2.
+- `car.day_mode` means Car Display Day Mode (DAY / NIGHT). The default range is 0 to 1.
+
 ## 7. Tap Actions (`action`) — Launcher Built-ins, OEM Shortcuts (`preset`), & Live Car Controls (`car_cmd`)
 Attach an `action` object to any interactive `panel`, `tile`, `action_pill`, `icon`, `image`, `text`, `soc_ring`, or `ev_hero`:
 - **Built-in Launcher Actions:**
@@ -392,6 +421,7 @@ Attach an `action` object to any interactive `panel`, `tile`, `action_pill`, `ic
 - `{"type": "preset", "cmd": "radio_na"}` — Radio NA / SiriusXM (Direct)
 - `{"type": "preset", "cmd": "radio_drm"}` — Radio DAB / DRM (Direct)
 - `{"type": "preset", "cmd": "radio_ge"}` — Radio Global FM / AM (Direct)
+- `{"type":"sxm_info"}` opens Radio / SiriusXM diagnostics.
 - `{"type": "preset", "cmd": "mediagate"}` — Media Sources
 - `{"type": "preset", "cmd": "mediagate_shortcut"}` — Media Source Shortcut
 - `{"type": "preset", "cmd": "bt_audio"}` — Bluetooth Audio
@@ -597,9 +627,9 @@ Gen5W Launcher & Gen5W Studio bundle these 33 crisp SVG icons automatically:
   "version": "1.0.0",
   "revision": 1,
   "category": "EV & Telemetry",
-  "minAppVersion": "0.4.0",
+  "minAppVersion": "0.6.8",
   "compatibleVersions": [
-    "0.4.0+"
+    "0.6.8+"
   ],
   "description": "Two-page widescreen EV cockpit with composable telemetry cards, live HVAC/door controls, and procedural aurora backdrop.",
   "referenceWidth": 1920,

@@ -1,4 +1,5 @@
 import {
+  Clock,
   Component,
   Eye,
   FileImage,
@@ -7,7 +8,9 @@ import {
   Grid2X2,
   Image,
   LayoutPanelTop,
+  Map,
   MousePointerClick,
+  Sun,
   Move,
   Palette,
   Play,
@@ -17,9 +20,12 @@ import {
   Wallpaper,
   type LucideIcon,
 } from 'lucide-react'
-import type { LayoutNode, Theme } from '../shared/model.ts'
+import type { AnimSpeedSpec, LayoutNode, Theme } from '../shared/model.ts'
 
 type Sources = {
+  dayBackground: Theme['background']
+  day: NonNullable<LayoutNode['day']>
+  dayStyle: NonNullable<LayoutNode['style']>
   layer: LayoutNode
   theme: Theme
 } & Pick<Theme, 'background' | 'tokens'> &
@@ -34,6 +40,13 @@ type Group = {
     rows: (keyof Sources[S] | [keyof Sources[S], keyof Sources[S]])[]
   }
 }[Section]
+
+type SpeedField = keyof AnimSpeedSpec
+export const speedRows: (SpeedField | [SpeedField, SpeedField])[] = [
+  'animSpeedKey',
+  'animSpeedRange',
+  ['animMinFps', 'animMaxFps'],
+]
 
 export const themeGroups: Group[] = [
   {
@@ -69,6 +82,24 @@ export const themeGroups: Group[] = [
       'gifAsset',
       'videoAsset',
       ['fps', 'speed'],
+      ...speedRows,
+    ],
+  },
+  {
+    source: 'dayBackground',
+    title: 'Day background',
+    icon: Sun,
+    rows: [
+      'primaryColor',
+      'secondaryColor',
+      'accentColor',
+      'secondaryAccentColor',
+      'dimColor',
+      'bitmapAsset',
+      'framesDir',
+      'gifAsset',
+      'videoAsset',
+      ...speedRows,
     ],
   },
   {
@@ -154,9 +185,35 @@ function layerGroups(panel: boolean): Group[] {
       source: 'style',
       title: 'Icon & background',
       icon: Image,
-      rows: ['iconTint', 'iconSizePx', 'bgBitmapAsset', 'bgAnimAsset', ['bgAnimFps', 'bgDimAlpha']],
+      rows: [
+        'iconTint',
+        'iconSizePx',
+        'bgBitmapAsset',
+        'bgAnimAsset',
+        ['bgAnimFps', 'bgDimAlpha'],
+        ...speedRows,
+      ],
     },
     ...(panel ? panelGroups : widgetGroups),
+    {
+      source: 'dayStyle',
+      title: 'Day appearance',
+      icon: Sun,
+      rows: [
+        'bgColor',
+        'bgEndColor',
+        'pressedColor',
+        'borderColor',
+        'accentColor',
+        'textColor',
+        'subTextColor',
+        'iconTint',
+        'bgBitmapAsset',
+        'bgAnimAsset',
+        'bgDimAlpha',
+        ...speedRows,
+      ],
+    },
     { source: 'layer', title: 'Visibility', icon: Eye, rows: ['visibleWhen', 'hideMode'] },
     {
       source: 'action',
@@ -219,6 +276,12 @@ const widgetGroups: Group[] = [
     rows: ['badgeText', 'icon', 'animIcon', 'bitmapAsset', 'scaleType', ['showText', 'wrapText'], 'maxLines'],
   },
   {
+    source: 'day',
+    title: 'Day image',
+    icon: Sun,
+    rows: ['icon', 'bitmapAsset'],
+  },
+  {
     source: 'layer',
     title: 'Data source',
     icon: Gauge,
@@ -228,3 +291,44 @@ const widgetGroups: Group[] = [
 
 export const panelProperties = layerGroups(true)
 export const widgetProperties = layerGroups(false)
+
+export const clockProperties: Group[] = [
+  {
+    source: 'layer',
+    title: 'Clock settings',
+    icon: Clock,
+    open: true,
+    rows: ['clockFormat', 'clockUppercase', 'showDate'],
+  },
+  ...widgetProperties,
+]
+
+export const mapProperties: Group[] = [
+  {
+    source: 'layer',
+    title: 'Live map',
+    icon: Map,
+    open: true,
+    rows: ['mapSource', 'bitmapAsset', 'icon', 'scaleType'],
+  },
+  {
+    source: 'style',
+    title: 'Map masks and tints',
+    icon: Palette,
+    rows: [
+      'mapMask',
+      'mapMaskCar',
+      'phoneColorMatrix',
+      'phoneDayColorMatrix',
+      'carColorMatrix',
+      'carDayColorMatrix',
+    ],
+  },
+  {
+    source: 'dayStyle',
+    title: 'Day map masks',
+    icon: Sun,
+    rows: ['mapMask', 'mapMaskCar'],
+  },
+  ...widgetProperties.filter((group) => group.title !== 'Content'),
+]

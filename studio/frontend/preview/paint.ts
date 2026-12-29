@@ -1,13 +1,14 @@
 import type { Theme, LayoutNode } from '../../shared/model.ts'
+import { clockLines } from './clock.ts'
+import { linkedFps, nodeFps } from './animation.ts'
 import type { Media, Raster } from './media.ts'
+import { liveMap } from './liveMap.ts'
 import type { Sensors } from './telemetry.ts'
 import { type Box, type Rect, clamp, inset } from './layout.ts'
 
 type Context = CanvasRenderingContext2D
 type Fill = string | CanvasGradient
 type Line = { text: string; size: number; color: string; bold?: boolean }
-const clockTime = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' })
-const clockDate = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 export type PageButton = Rect & { pager: string; page: number }
 
 export function color(hex?: string, fallback = '#00000000') {
@@ -74,7 +75,7 @@ function draw(ctx: Context, img: Raster | undefined, r: Rect, cover = false) {
   ctx.drawImage(img, r.x + (r.w - w * scale) / 2, r.y + (r.h - h * scale) / 2, w * scale, h * scale)
   ctx.restore()
 }
-function backdrop(ctx: Context, theme: Theme, media: Media, t: number, r: Rect) {
+function backdrop(ctx: Context, theme: Theme, media: Media, sim: Sensors, t: number, r: Rect) {
   const bg = theme.background
   const phase = t * (bg.speed ?? 1)
   const primary = color(bg.primaryColor, '#060b12')
@@ -85,7 +86,8 @@ function backdrop(ctx: Context, theme: Theme, media: Media, t: number, r: Rect) 
   )
   const { w, h } = r
   if (bg.type === 'bitmap' && bg.bitmapAsset) draw(ctx, media.image(bg.bitmapAsset), r, true)
-  if (bg.type === 'animated_frames' && bg.framesDir) draw(ctx, media.frame(bg.framesDir, t, bg.fps), r, true)
+  if (bg.type === 'animated_frames' && bg.framesDir)
+    draw(ctx, media.frame(bg.framesDir, t, linkedFps(bg, sim, bg.fps)), r, true)
   if (bg.type === 'video' && bg.videoAsset) draw(ctx, media.video(bg.videoAsset, bg.speed ?? 1), r, true)
   if (bg.type === 'animated_gif' && bg.gifAsset) draw(ctx, media.gif(bg.gifAsset), r, true)
   const a = color(bg.accentColor, '#195f91'),
@@ -168,7 +170,7 @@ function labels(
       ctx,
       l.text,
       r.w,
-      !!n.wrapText,
+      n.kind !== 'clock' && !!n.wrapText,
       n.maxLines || Math.max(1, Math.floor(r.h / Math.max(1, l.size))),
     ).map((text) => ({ ...l, font, text }))
   })
@@ -271,13 +273,27 @@ function widget(ctx: Context, media: Media, box: Box, theme: Theme, sim: Sensors
     if (!ref) return
     const img =
       n.animIcon && !/\.(?:png|jpe?g|svg|webp)$/i.test(ref)
-        ? media.frame(ref, t, s.bgAnimFps)
+        ? media.frame(ref, t, nodeFps(n, sim), 'icon:' + n.id)
         : /\.gif$/i.test(ref)
           ? media.gif(ref)
           : media.image(ref, s.iconTint ? color(s.iconTint) : undefined)
     draw(ctx, img, r, n.scaleType === 'cover')
   }
   switch (kind) {
+    case 'live_map': {
+      const fallback = n.bitmapAsset || n.icon
+      const img = fallback && media.image(fallback, s.iconTint ? color(s.iconTint) : undefined)
+      if (img) draw(ctx, img, box, n.scaleType !== 'fit')
+      else
+        drawLabel([
+          title(text || 'Live Map', 20),
+          subtitle(
+            sim.values['map.source'] === 'none' ? 'Map off' : 'Waiting for ' + n.mapSource + ' navigation',
+            13,
+          ),
+        ])
+      return
+    }
     case 'divider':
       card(ctx, box, color(s.borderColor, '#64748b3c'))
       return
@@ -296,12 +312,8 @@ function widget(ctx: Context, media: Media, box: Box, theme: Theme, sim: Sensors
       return
     }
     case 'clock': {
-      const now = new Date()
-      drawLabel(
-        [title(clockTime.format(now), 30), subtitle(clockDate.format(now).toUpperCase(), 15, accent)],
-        { x: x + 6, y, w: w - 12, h },
-        align,
-      )
+      const { time, date } = clockLines(n, new Date())
+      drawLabel([title(time, 30), subtitle(date, 15, accent)], { x: x + 6, y, w: w - 12, h }, align)
       return
     }
     case 'image':
@@ -546,6 +558,13 @@ function paintBox(
     style.transparent && !style.cornerRadiusPx ? 0 : Math.max(radius, 0),
   )
   ctx.clip()
+  if (n.kind === 'live_map') {
+    const map = liveMap(media, box, sim)
+    if (map) {
+      ctx.drawImage(map, box.x, box.y, box.w, box.h)
+      return
+    }
+  }
   if (!style.transparent && !['progress_bar', 'spacer', 'divider'].includes(n.kind || '')) {
     const start = color((pressed && style.pressedColor) || style.bgColor, '#121a26d0')
     card(
@@ -559,7 +578,7 @@ function paintBox(
   }
   if (style.bgBitmapAsset || style.bgAnimAsset) {
     const img = style.bgAnimAsset
-      ? media.frame(style.bgAnimAsset, t, style.bgAnimFps)
+      ? media.frame(style.bgAnimAsset, t, nodeFps(n, sim), 'card:' + n.id)
       : media.image(style.bgBitmapAsset!)
     if (img) {
       draw(ctx, img, box, true)
@@ -599,7 +618,7 @@ export function paint(
   ctx.beginPath()
   ctx.rect(0, 0, width, height)
   ctx.clip()
-  backdrop(ctx, theme, media, t, { x: 0, y: 0, w: width, h: height })
+  backdrop(ctx, theme, media, sim, t, { x: 0, y: 0, w: width, h: height })
   const buttons: PageButton[] = []
   const firstPager = boxes.find((box) => box.node.layout === 'pager')?.node
   for (const box of boxes) {

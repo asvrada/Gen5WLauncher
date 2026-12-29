@@ -15,6 +15,7 @@ export function stripHeight(n: LayoutNode) {
 }
 function intrinsic(n: LayoutNode, row: boolean) {
   const kind = n.kind ?? ''
+  if (kind === 'live_map') return row ? 420 : 260
   if (row)
     return ({ clock: 210, telemetry_badge: 130, progress_bar: 220 } as Record<string, number>)[kind] ?? 180
   if (kind === 'page_indicator') return stripHeight(n)

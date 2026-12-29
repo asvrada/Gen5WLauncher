@@ -19,7 +19,12 @@ const layout = {
   id: 'preview-smoke',
   name: 'Android preview smoke test',
   tokens: { showSystemBar: false },
-  background: { type: 'solid', primaryColor: '#FF' + original, dimColor: '#00000000' },
+  background: {
+    type: 'solid',
+    primaryColor: '#FF' + original,
+    dimColor: '#00000000',
+    day: { primaryColor: '#ff61a2e3' },
+  },
   root: { id: 'root', type: 'panel', layout: 'freeform', style: { transparent: true }, children: [] },
 }
 
@@ -88,6 +93,11 @@ try {
   }
 
   await check('Import', original)
+  const day = page.getByRole('button', { name: 'Day preview' })
+  await day.click()
+  await check('Day mode', '61a2e3')
+  await day.click()
+  await check('Night mode', original)
   const cli = studioCli(profile)
   const [{ key }] = cli(['list'])
   const { revision } = cli(['get', key])

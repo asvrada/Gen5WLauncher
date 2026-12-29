@@ -14,7 +14,7 @@ export type ValueTarget =
   | { field: 'title' | 'subtitle' | 'badgeText'; input: HTMLInputElement; start: number; end: number }
 
 export type AssetTarget = {
-  kind: 'font' | 'image' | 'raster' | 'animation' | 'frames' | 'gif' | 'video'
+  kind: 'font' | 'mask' | 'image' | 'raster' | 'animation' | 'frames' | 'gif' | 'video'
   label: string
   value: string
   set: (path?: string) => void

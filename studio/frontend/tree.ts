@@ -92,12 +92,20 @@ export function buildNode(kind: string) {
   if (['icon', 'tile', 'action_pill'].includes(kind)) node.icon = 'icons/apps.svg'
   if (['telemetry_badge', 'progress_bar', 'soc_ring'].includes(kind))
     Object.assign(node, { telemetryKey: 'hv.soc', minValue: 0, maxValue: 100, unit: '%', title: '{value}' })
+  if (kind === 'live_map') {
+    node.title = 'Live Map'
+    node.scaleType = 'cover'
+    node.action = { type: 'preset', cmd: 'map' }
+    node.style = { bgColor: '#D40D1829', borderColor: '#5538BDF8', borderWidthPx: 2, cornerRadiusPx: 22 }
+  }
   if (kind === 'clock') delete node.title
   if (kind === 'pager') node.children = [buildNode('freeform'), buildNode('freeform')]
   return copyNode(node)
 }
 export function insert(container: LayoutNode, node: LayoutNode, index?: number) {
-  if (container.layout === 'freeform')
+  if (container.layout === 'freeform' && node.kind === 'live_map')
+    node.bounds ??= [32, 32, node.width || 640, node.height || 380]
+  else if (container.layout === 'freeform')
     node.bounds ??= [32, 32, node.width || 360, node.height || (node.layout ? 240 : 110)]
   else if (container.layout !== 'grid' && !node.flexWeight && !node.width && !node.height) node.flexWeight = 1
   const children = (container.children ??= [])

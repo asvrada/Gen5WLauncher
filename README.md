@@ -33,6 +33,8 @@ Download **Gen5W Studio** from [Releases](../../releases). Choose **x64** for In
 | macOS | Extract the ZIP and open `Gen5W Studio.app`. |
 | Linux | Mark the `.AppImage` executable with `chmod +x` and run it. The host needs AppImage support. |
 
+Use the sun or moon button to preview day and night looks. **Sensors** lets you simulate car or phone navigation, a disconnected map, and engine readings. Add a **Live map** widget to edit fallback images, masks and tints. Clock layers accept custom time formats. Frame animations can vary their playback speed with a sensor.
+
 Optionally, install FFmpeg on your `PATH` for video conversion.
 
 For a live preview using the launcher's Android renderer, open **Settings → Android preview**. The portable app includes the preview APK. Install Android SDK Platform Tools and set up an Android 9 or newer emulator. You can skip Java and Android Build Tools when using a Studio download. See [Android preview setup](docs/android-preview.md).
@@ -97,7 +99,7 @@ Omit `--layer` to read or patch the whole layout. Patches merge nested objects, 
 - **True `1920×720` Widescreen (`android:disableSS="true"`):** Declares `hkmcFlags=0x8` so OEM `RightScreenHome` yields full width, with runtime toggle between `1920×630` (OEM status bar shown) and `1920×720` fullscreen.
 - **Data-Driven `ThemePack v2` Renderer:** Supports `freeform` (including nested freeform panels), `flex_row`, `flex_col`, `grid`, and `pager` layouts, per-element styling/gradients/fonts/animations, vector SVG rendering (`MiniSvgDrawable`), animated frame loops/GIF/video backdrops, and multi-page workspace switching.
 - **In-Car Theme Store & Theme Manager:** Standalone **Gen5W Themes** launcher icon + Theme Store integration (`https://market.ioniqthemes.com`) with TLS 1.2 + embedded ISRG Root X1/X2 + GTS + DigiCert compatibility on Android 4.4.2 and strict zip path/magic-byte validation (`SafeThemeZipExtractor`).
-- **100 ms Live Vehicle Telemetry & Direct Car Controls:** Unified `HomeSwitcher` cache talking directly to Gen5W Binder services (`BCM`, `DATC`, `HSCAN`, `HEV`, `Cluster`, `Audio`, `VR`) for EV Energy Flow, live CAN-FD `0x03A1` TPMS tire pressures (with parked `OK`/`LOW` fallback), ~97 vehicle sensors, and isolated timeout-guarded in-theme car controls.
+- **100 ms Live Vehicle Telemetry & Direct Car Controls:** Unified `HomeSwitcher` cache talking directly to Gen5W Binder services (`BCM`, `DATC`, `HSCAN`, `HEV`, `Cluster`, `Audio`, `VR`) for EV Energy Flow, live CAN-FD `0x03A1` TPMS tire pressures (with parked `OK`/`LOW` fallback), engine and fuel readings, and isolated timeout-guarded in-theme car controls.
 - **OEM-Safe All Apps & Stock Shortcuts:** Categorized All Apps drawer prioritizing NEMESIS (`[app.*]`) apps and verified Gen5W stock apps/settings shortcuts alongside installed apps.
 - **Gen5W-Safe Click Audio (`SafeClickSoundPlayer`):** `System`, `Soft Synth`, or `Muted` click audio with call/VR/radio focus suppression.
 
@@ -177,12 +179,14 @@ npm run test:browser
 
 ### Build the Android launcher
 
-For Android builds, set `JAVA_HOME` to JDK 17 and `ANDROID_HOME` to an Android SDK with Platform 28 or 19 and Build Tools 35.0.x. Place the stock Gen5W `framework-res.apk` at `oem/framework-res.apk` or set `GEN5W_FRAMEWORK_RES` to its path. See the [Android build guide](docs/build.md#set-up-the-android-build) for setup and signing requirements.
+For Android builds, set `JAVA_HOME` to JDK 17 and `ANDROID_HOME` to an Android SDK with Platform 19 or 28+ and Build Tools 35.0.x. Place the stock Gen5W `framework-res.apk` at `oem/framework-res.apk` or set `GEN5W_FRAMEWORK_RES` to its path. See the [Android build guide](docs/build.md#set-up-the-android-build) for setup and signing requirements.
 
 | Command | Result |
 | --- | --- |
-| `npm run build:android` | Runs the Java host tests, signs the launcher with a development key and writes both NEMESIS archives to `dist/development/`. |
-| `npm run release` | Signs the launcher with the [publisher’s existing key](docs/build.md#build-an-android-publisher-release) and writes both NEMESIS archives to `dist/`. |
+| `npm run build:android` | Runs the Java host tests, signs the launcher with a development key and writes the APK and both NEMESIS archives to `dist/development/`. |
+| `npm run release` | Signs the launcher with the [publisher’s existing key](docs/build.md#build-an-android-publisher-release) and writes the APK and both NEMESIS archives to `dist/`. |
+
+The launcher includes OEM navigation support. The optional Android Auto Home Map component requires separate build files. See [Android build options](docs/build.md#build-a-development-installer).
 
 ---
 
@@ -191,7 +195,7 @@ For Android builds, set `JAVA_HOME` to JDK 17 and `ANDROID_HOME` to an Android S
 - [`android/preview/`](android/preview/) — Emulator-only activity for live Studio previews
 - [`android/service/java/`](android/service/java/) — Root Dalvik service (`HomeSwitcher`, failsafe layers, direct OEM Binder bridge, APK sync)
 - [`android/shared/java/`](android/shared/java/) — Shared vehicle telemetry key/temperature normalization utilities
-- [`android/nemesis/`](android/nemesis/) — Standalone NEMESIS `1.1` package descriptor (`NEMESIS.data.in`) and KitKat lifecycle scripts (`preinstall.sh`, `postinstall.sh`, `preuninstall.sh`, `home-switcher.sh`)
+- [`android/nemesis/`](android/nemesis/) — NEMESIS `1.3` package descriptor (`NEMESIS.data.in`) and KitKat lifecycle scripts (`preinstall.sh`, `postinstall.sh`, `preuninstall.sh`, `home-switcher.sh`)
 - [`studio/`](studio/) — Electron theme designer, animator, USB packager, and Store publisher
 - [`scripts/android/build-android.ts`](scripts/android/build-android.ts) — Automated build, v1 APK signing, KitKat shell checks, NEMESIS packaging, and test runner
 - [`tests/android/host/`](tests/android/host/) — Host JVM test suite for Theme Store TLS, JSON parsing, temperature normalization, and zip security

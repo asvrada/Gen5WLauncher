@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import Fastify from 'fastify'
 import { zipSync, unzipSync, strFromU8, strToU8 } from 'fflate'
 import sharp from 'sharp'
+import { layoutFrom, layoutBytes } from '../../studio/backend/packs-layout.ts'
 import { registerPacks, importPack, buildPack } from '../../studio/backend/packs.ts'
 
 const json = (bytes: Uint8Array) => JSON.parse(strFromU8(bytes))
@@ -187,4 +188,93 @@ test('JSON validation normalizes legacy pages and rejects malformed widgets befo
   assert.equal(bad.statusCode, 400)
   assert.match(bad.body, /title/)
   assert.deepEqual((await app.inject({ url: '/api/packs' })).json(), [])
+})
+
+test('store and USB exports retain both map looks, day-only frames and custom clock aliases', async (t) => {
+  const { app, root } = fixture(t)
+  const image = await sharp({ create: { width: 32, height: 32, channels: 4, background: '#345' } })
+    .png()
+    .toBuffer()
+  const files = [
+    'img/night.png',
+    'img/day.png',
+    'img/map.png',
+    'img/car.png',
+    'img/day-car.png',
+    'img/day-icon.png',
+    'anim/day/001.png',
+  ]
+  const layout = {
+    id: 'looks',
+    background: { type: 'image', bitmapAsset: 'img/night.png', day: { bitmapAsset: 'img/day.png' } },
+    root: {
+      id: 'root',
+      children: [
+        {
+          id: 'map',
+          kind: 'live_map',
+          mapSource: 'phone',
+          bitmapAsset: 'img/map.png',
+          style: { mapMaskCar: 'img/car.png' },
+          day: { icon: 'img/day-icon.png', style: { mapMask: 'img/day-car.png', bgAnimAsset: 'anim/day' } },
+        },
+        { id: 'time', kind: 'clock', format: 'HH:mm:ss', uppercase: true },
+      ],
+    },
+  }
+  const { key } = await importPack(
+    root,
+    Buffer.from(
+      zipSync({
+        'layout.json': strToU8(JSON.stringify(layout)),
+        ...Object.fromEntries([...files, 'img/unused.png'].map((path) => [path, image])),
+      }),
+    ),
+  )
+  const { zip } = await buildPack(root, key, image)
+  const usb = await app.inject({ method: 'POST', url: '/api/packs/usb', payload: { keys: [key] } })
+  assert.equal(usb.statusCode, 200)
+  const pack = unzipSync(zip)
+  const stick = unzipSync(usb.rawPayload)
+  for (const name of files) {
+    assert.deepEqual(Buffer.from(pack[name]), image, name)
+    assert.deepEqual(stick['Gen5WLauncher/packs/looks/' + name], pack[name], name)
+  }
+  assert.equal(pack['img/unused.png'], undefined)
+  const [map, clock] = json(pack['layout.json']).root.children
+  assert.equal(map.mapSource, 'phone')
+  assert.equal(clock.clockFormat, 'HH:mm:ss')
+  assert.equal(clock.clockUppercase, true)
+})
+
+test('clock fallback and cleared day assets survive reopening a legacy theme', () => {
+  const theme = layoutFrom({
+    background: { type: 'animated_frames', day: { animAsset: 'anim/day', posterAsset: 'img/day.png' } },
+    root: {
+      id: 'root',
+      day: { style: { animAsset: 'anim/card' } },
+      children: [
+        {
+          id: 'time',
+          kind: 'clock',
+          clockFormat: '  ',
+          format: 'HH:mm:ss',
+          uppercase: true,
+          clockUppercase: false,
+        },
+      ],
+    },
+  })
+  assert.equal(theme.root.children![0].clockFormat, 'HH:mm:ss')
+  assert.equal(theme.root.children![0].clockUppercase, false)
+  assert.equal(theme.background.day?.framesDir, 'anim/day')
+  assert.equal(theme.background.day?.bitmapAsset, 'img/day.png')
+  assert.equal(theme.root.day?.style?.bgAnimAsset, 'anim/card')
+  delete theme.background.day!.framesDir
+  delete theme.background.day!.bitmapAsset
+  delete theme.root.day!.style!.bgAnimAsset
+  const reopened = layoutFrom(json(layoutBytes(theme)))
+  assert.equal(reopened.background.day?.framesDir, undefined)
+  assert.equal(reopened.background.day?.bitmapAsset, undefined)
+  assert.equal(reopened.root.day?.style?.bgAnimAsset, undefined)
 })

@@ -3,6 +3,7 @@ import type { Theme } from '../../shared/model.ts'
 import { type Box, type Rect, adjustBounds, layout } from './layout.ts'
 import { Media } from './media.ts'
 import { type PageButton, paint } from './paint.ts'
+import { dayTheme } from './day.ts'
 import { sensors } from './telemetry.ts'
 import { AndroidMirror } from './android.tsx'
 
@@ -55,7 +56,7 @@ function ancestor(box: Box | undefined, match: (b: Box) => boolean): Box | undef
 export function Preview({
   packKey,
   notify,
-  theme,
+  theme: original,
   assets,
   asset,
   selected,
@@ -72,7 +73,9 @@ export function Preview({
   const [draft, setDraft] = useState<{ id: string; bounds: number[] } | null>(null)
   const buttons = useRef<PageButton[]>([])
   const selection = simulate ? '' : selected
-  const sim = useMemo(() => sensors(theme.tokens, telemetry), [theme.tokens, telemetry])
+  const sim = useMemo(() => sensors(original.tokens, telemetry), [original.tokens, telemetry])
+  const day = sim.values['car.day_mode'] === '1'
+  const theme = useMemo(() => (day ? dayTheme(original) : original), [original, day])
   const boxes = useMemo(() => {
     const items = layout(theme, pages, sim.isVisible, selection)
     if (draft) {
@@ -208,7 +211,7 @@ export function Preview({
         <AndroidMirror
           packKey={packKey}
           assets={assets}
-          theme={theme}
+          theme={original}
           draft={draft}
           pages={pages}
           sim={sim}
