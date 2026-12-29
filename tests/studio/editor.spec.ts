@@ -143,6 +143,49 @@ async function openPreview(page: Page, layout: { name: string }, assets: Record<
   return canvas
 }
 
+test('edit bounds and reset layer alignment without changing text styling', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 })
+  const layout = {
+    name: 'Layout controls',
+    root: {
+      id: 'root',
+      layout: 'freeform',
+      children: [
+        {
+          id: 'title',
+          kind: 'text',
+          bounds: [100, 50, 1280, 80],
+          style: { verticalAlign: 'top', paddingPx: [1, 2, 3, 4] },
+        },
+      ],
+    },
+  }
+  await openPreview(page, layout, {})
+  await page.getByTitle('title', { exact: true }).click()
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const bottom = button('Align bottom')
+  await page.getByLabel('Bounds X', { exact: true }).fill('240')
+  await button('Align right').click()
+  await bottom.press('Space')
+  await expect(bottom).toHaveAttribute('aria-pressed', 'true')
+  await page.getByTitle('Undo', { exact: true }).click()
+  await expect(bottom).toHaveAttribute('aria-pressed', 'false')
+  await page.getByTitle('Redo', { exact: true }).click()
+  await expect(bottom).toHaveAttribute('aria-pressed', 'true')
+  await bottom.click()
+  await page.getByText('Spacing', { exact: true }).click()
+  await page.getByLabel('Padding (px) Left', { exact: true }).filter({ visible: true }).fill('16')
+  await page.getByTitle('Edit layout.json').click()
+  const { root } = JSON.parse(await page.getByLabel('Document').inputValue())
+  expect(root.children[0]).toMatchObject({
+    bounds: [240, 50, 1280, 80],
+    horizontalAlign: 'right',
+    paddingPx: [16, 0, 0, 0],
+    style: { verticalAlign: 'top', paddingPx: [1, 2, 3, 4] },
+  })
+  expect(root.children[0]).not.toHaveProperty('verticalAlign')
+})
+
 function swatch(background: string) {
   return sharp({ create: { width: 16, height: 16, channels: 3, background } })
     .png()
