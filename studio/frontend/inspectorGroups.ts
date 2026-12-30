@@ -218,7 +218,7 @@ function layerGroups(panel: boolean, icons = true): Group[] {
       source: 'action',
       title: 'Action',
       icon: MousePointerClick,
-      rows: ['type'],
+      rows: [],
     },
     {
       source: 'animation',
@@ -278,42 +278,6 @@ function widgetGroups(icons: boolean): Group[] {
       rows: ['telemetryKey', ['minValue', 'maxValue'], 'unit', 'orientation'],
     },
   ]
-}
-
-const extras = ['extraKey', 'extraType', 'extraVal'] as const
-const component = ['package', 'class'] as const
-const fallback = ['fallbackPackage', 'fallbackClass'] as const
-const rootIntent = [...component, 'intentAction', ...extras] as const
-const actionFields: Record<string, readonly (keyof Sources['action'])[]> = {
-  none: [],
-  preset: ['cmd', 'extraVal'],
-  goto_page: ['cmd'],
-  car_cmd: ['cmd', 'extraVal'],
-  switcher_cmd: ['cmd'],
-  open_themes: ['cmd'],
-  launch: [...component, 'intentAction', ...fallback],
-  launch_search: ['cmd', ...component, ...fallback],
-  launch_projection: component,
-  broadcast: ['intentAction', 'package', ...extras],
-  root_broadcast: rootIntent,
-  root_start: rootIntent,
-  root_service: rootIntent,
-  launch_climate: [],
-  launch_stock: [],
-  sxm_info: [],
-  open_drawer: [],
-  open_theme_store: [],
-  open_switcher: [],
-  open_stock_tester: [],
-  open_car_controls: [],
-  toggle_bar: [],
-  cycle_sound: [],
-  toggle_bg: [],
-  reload_pack: [],
-}
-export const actionTypes = Object.keys(actionFields)
-export function fieldsForAction(type = 'none') {
-  return Object.hasOwn(actionFields, type) ? actionFields[type] : []
 }
 
 const panelProperties = layerGroups(true)
