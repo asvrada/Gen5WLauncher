@@ -203,7 +203,7 @@ const dialogs = {
   new: { title: 'New theme', Body: NewTheme },
   saveAs: { title: 'Save a copy', Body: NewTheme },
   add: { title: 'Insert layer', Body: InsertLayer },
-  actionPresets: { title: 'Action presets', Body: ActionPresets },
+  actionPresets: { title: 'Browse actions', Body: ActionPresets },
   dynamicValues: { title: 'Insert dynamic value', Body: DynamicValues },
   assets: { title: 'Assets', Body: Assets },
   export: { title: 'Export', Body: Export },

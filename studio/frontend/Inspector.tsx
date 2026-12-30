@@ -25,7 +25,8 @@ import {
 import type { LayoutNode, Theme } from '../shared/model.ts'
 import { widgetCapabilities } from '../shared/widgets.ts'
 import { speedSource } from './preview/animation.ts'
-import { actionTypes, fieldsForAction, propertyGroups, type Section } from './inspectorGroups.ts'
+import { actionTypeLabel, fieldsForAction } from './actions.ts'
+import { propertyGroups, type Section } from './inspectorGroups.ts'
 import c from './presets.ts'
 import type { AssetTarget, ValueTarget } from './useStudio.ts'
 import {
@@ -304,7 +305,8 @@ function Field({
 }) {
   const id = useId()
   const current = String(value ?? '')
-  const fieldName = (section.startsWith('day') ? 'Day ' : '') + label(name)
+  const caption = label(name)
+  const fieldName = (section.startsWith('day') ? 'Day ' : '') + caption
   const common = { id, 'aria-label': fieldName, title: name === 'description' ? current : fieldHints[name] }
   const number = numbers.includes(name) || name.endsWith('Px')
   const range = name === 'animSpeedRange'
@@ -374,7 +376,7 @@ function Field({
   }
   return (
     <div className={name === 'description' ? 'field stacked' : 'field'}>
-      <label htmlFor={id}>{name === 'id' ? 'ID' : label(name)}</label>
+      <label htmlFor={id}>{name === 'id' ? 'ID' : caption}</label>
       {booleans.includes(name) ? (
         <select
           {...common}
@@ -496,7 +498,7 @@ export function Inspector({
       )
     }
     const v = (target(theme, s) as Record<string, Attr>)[name]
-    const options = name === 'type' ? (s === 'background' ? c.backgroundTypes : actionTypes) : choices[name]
+    const options = s === 'background' && name === 'type' ? c.backgroundTypes : choices[name]
     function change(value: Attr) {
       fail('')
       if (name === 'id' && s === 'layer') {
@@ -605,7 +607,13 @@ export function Inspector({
           </summary>
           {s === 'action' && (
             <>
-              <BrowseButton icon={LayoutGrid} label="Browse presets" onClick={browsePresets} />
+              <BrowseButton icon={LayoutGrid} label="Browse actions" onClick={browsePresets} />
+              <div className="field">
+                <span>Action type</span>
+                <span className="text-slate-100">
+                  {node.action?.type ? actionTypeLabel(node.action.type) : 'Default'}
+                </span>
+              </div>
               {node.action?.type === 'launch_search' && (
                 <details>
                   <summary>App search help</summary>

@@ -18,9 +18,9 @@ export function groupCatalog<T extends Entry>(entries: T[], category: (name: str
   return groups
 }
 
-type Option = { code: string; current: boolean; icon?: LucideIcon; reading?: string }
+type Option = { code: string; description?: string; current: boolean; icon?: LucideIcon; reading?: string }
 
-export function CatalogBrowser<T extends Entry>({
+export function CatalogBrowser<T extends { display: string }>({
   item,
   groups,
   placeholder,
@@ -116,17 +116,19 @@ export function CatalogBrowser<T extends Entry>({
               {group.name && <h3>{group.name}</h3>}
               <div className="catalog-grid">
                 {group.items.map((entry) => {
-                  const { code, current, icon: Icon, reading } = option(entry)
+                  const { code, description, current, icon: Icon, reading } = option(entry)
                   return (
                     <button
                       key={entry.display + ':' + code}
                       aria-label={reading === undefined ? entry.display : undefined}
+                      aria-description={description}
                       aria-current={current}
                       onClick={() => onChoose(entry)}
                     >
                       {Icon && <Icon aria-hidden />}
                       <span>
                         {entry.display}
+                        {description && <span className="catalog-description">{description}</span>}
                         <code>{code}</code>
                       </span>
                       {reading !== undefined ? (

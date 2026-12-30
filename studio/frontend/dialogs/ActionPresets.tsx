@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   AppWindow,
   Armchair,
@@ -25,6 +26,7 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react'
+import { actionGroups, actionTypeLabel } from '../actions.ts'
 import catalog from '../presets.ts'
 import { find } from '../tree.ts'
 import type { Studio } from '../useStudio.ts'
@@ -70,6 +72,7 @@ const groups = groupCatalog(catalog.actionPresets, (header) => ({
 }))
 
 export function ActionPresets({ s }: { s: Studio }) {
+  const [custom, setCustom] = useState(false)
   const action = s.node?.action
 
   function apply(preset: Preset) {
@@ -84,18 +87,67 @@ export function ActionPresets({ s }: { s: Studio }) {
     s.open(undefined)
   }
 
+  function chooseType(type?: string) {
+    s.edit((theme) => {
+      const node = find(theme.root, s.node!.id)!
+      if (type) node.action = { ...node.action, type }
+      else if (node.action) Reflect.deleteProperty(node.action, 'type')
+    })
+    s.open(undefined)
+  }
+
   return (
-    <CatalogBrowser
-      item="preset"
-      placeholder="Search by name, command or type"
-      groups={groups}
-      keywords={(preset) => [preset.cmd, preset.actionType]}
-      option={(preset) => ({
-        code: preset.cmd || preset.actionType,
-        icon: icons[preset.defaultIcon] ?? LayoutGrid,
-        current: action?.type === preset.actionType && (action.cmd ?? '') === preset.cmd,
-      })}
-      onChoose={apply}
-    />
+    <>
+      <div className="row action-modes">
+        <div className="switch row" role="group" aria-label="Action choices">
+          <button aria-pressed={!custom} onClick={() => setCustom(false)}>
+            Ready-to-use actions
+          </button>
+          <button aria-pressed={custom} onClick={() => setCustom(true)}>
+            Custom actions
+          </button>
+        </div>
+        <p>
+          {custom
+            ? 'Change only the action type. Keep existing fields.'
+            : 'Apply an action and its suggested icon, labels and data source.'}
+        </p>
+        {custom && (
+          <button className="ml-auto" disabled={!action?.type} onClick={() => chooseType()}>
+            Reset to default
+          </button>
+        )}
+      </div>
+      {custom ? (
+        <CatalogBrowser
+          key="custom"
+          item="action"
+          placeholder="Search by action name, type or description"
+          groups={actionGroups}
+          keywords={(entry) => [entry.id, entry.description]}
+          option={(entry) => ({
+            code: entry.id,
+            icon: entry.icon,
+            description: entry.description,
+            current: action?.type === entry.id,
+          })}
+          onChoose={(entry) => chooseType(entry.id)}
+        />
+      ) : (
+        <CatalogBrowser
+          key="templates"
+          item="action"
+          placeholder="Search by name, command or type"
+          groups={groups}
+          keywords={(preset) => [preset.cmd, preset.actionType, actionTypeLabel(preset.actionType)]}
+          option={(preset) => ({
+            code: preset.cmd || actionTypeLabel(preset.actionType),
+            icon: icons[preset.defaultIcon] ?? LayoutGrid,
+            current: action?.type === preset.actionType && (action.cmd ?? '') === preset.cmd,
+          })}
+          onChoose={apply}
+        />
+      )}
+    </>
   )
 }
