@@ -50,7 +50,11 @@ export function Welcome({ s }: Props) {
       <fieldset disabled={s.busy} className="project-columns">
         <div className="project-actions">
           <h1>{dialogs.welcome.title}</h1>
-          <p>Studio saves changes automatically in the folder you choose.</p>
+          <p>
+            {s.readOnly
+              ? 'Open a theme to inspect it. Turn off CLI access in Settings to edit.'
+              : 'Studio saves changes automatically in the folder you choose.'}
+          </p>
           <ThemeActions s={s} />
         </div>
         {!!s.entries.length && <Library s={s} />}
@@ -62,9 +66,10 @@ export function Welcome({ s }: Props) {
 function TextDialog({ s }: Props) {
   const [include, toggle] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
-  const editing = s.dialog === 'json'
+  const layout = s.dialog === 'json'
+  const editing = layout && !s.readOnly
   const json = JSON.stringify(s.theme, null, 2)
-  const text = editing
+  const text = layout
     ? json
     : s.dialog === 'news'
       ? news
@@ -82,7 +87,7 @@ function TextDialog({ s }: Props) {
         ref={ref}
         spellCheck={false}
         readOnly={!editing}
-        defaultValue={text}
+        {...(editing ? { defaultValue: text } : { value: text })}
         aria-label="Document"
       />
       <div className="row">
@@ -117,7 +122,7 @@ function TextDialog({ s }: Props) {
           onClick={() =>
             download(
               new Blob([ref.current!.value]),
-              editing ? 'layout.json' : s.dialog === 'news' ? 'CHANGELOG.md' : 'Gen5W-AI-Context.md',
+              layout ? 'layout.json' : s.dialog === 'news' ? 'CHANGELOG.md' : 'Gen5W-AI-Context.md',
             )
           }
         >
@@ -227,7 +232,9 @@ export function Dialogs({ s }: Props) {
   if (!d) return null
   const { title: defaultTitle, Body } = dialogs[d]
   const title =
-    s.assetTarget?.label ?? (s.valueTarget?.field === 'telemetryKey' ? 'Choose sensor' : defaultTitle)
+    d === 'json' && s.readOnly
+      ? 'View layout.json'
+      : (s.assetTarget?.label ?? (s.valueTarget?.field === 'telemetryKey' ? 'Choose sensor' : defaultTitle))
   return (
     <dialog
       key={d}

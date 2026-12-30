@@ -53,7 +53,7 @@ You can combine readings in the same field, such as `Speed {speed} • Battery {
 
 ### Edit a theme with an AI agent
 
-Open Studio normally (`npm start` from a source checkout). Click the gear on **Open project** or in the editor toolbar and turn on **Settings → CLI access**. Access starts immediately and Studio remembers your choice on future launches. To stop access, turn the switch off.
+Open Studio normally (`npm start` from a source checkout). Click the gear on **Open project** or in the editor toolbar and turn on **Settings → CLI access**. Studio saves pending edits before turning on access. If saving fails, CLI access stays off.
 
 Keep Studio open. From the source checkout, run these commands in another terminal.
 
@@ -65,11 +65,11 @@ npm run --silent studio -- create "Night Drive"
 
 `create` copies the EV template. To import a single ThemePack, run `npm run --silent studio -- import my-theme.zip`. Both commands ask you to select an empty folder in Studio. Use the returned `key` or one from `list` in place of `KEY`.
 
-The CLI shares Studio’s open session over a local socket or Windows named pipe. Access is off by default. Enable it only for trusted local tools. For a single session, you can still launch Studio with `--enable-cli` without changing the saved preference. With a packaged build, replace `npm run --silent studio --` below with the executable path followed by `--studio-cli`.
+The CLI shares Studio’s open session over a local socket or Windows named pipe. Studio always starts with CLI access off. Enable it only for trusted local tools. With a packaged build, replace `npm run --silent studio --` below with the executable path followed by `--studio-cli`.
 
-Studio shows CLI patches and uploaded assets in the open project automatically. You can undo and redo layout changes. Several quick patches may appear as one undo step. If the JSON editor is open, Studio waits until you close it.
+While **CLI access** is on, only the CLI can change themes in Studio. Open an existing project to follow live layout and asset updates. You can inspect layers and JSON, simulate, preview on Android and export. Click **Turn off CLI access** in the red banner or use Settings to resume editing, creating and importing themes.
 
-If a CLI patch arrives while you have unsaved edits, Studio pauses autosave. Choose **Save a copy** to keep your draft in another folder or **Load CLI changes** to use the saved version. Undo restores your draft. Direct edits to files outside the CLI still require reopening the project.
+After switching back, you can undo and redo layout changes. Several quick CLI patches may appear as one undo step. Direct edits to files outside the CLI still require reopening the project.
 
 ```sh
 npm run --silent studio -- layers KEY

@@ -53,7 +53,7 @@ export function Store({ s, thumbnail }: { s: Studio; thumbnail: () => Promise<st
           <button onClick={() => login(undefined)}>Sign out</button>
           <button
             className="primary ml-auto"
-            disabled={!s.theme}
+            disabled={s.readOnly || !s.theme}
             onClick={() => {
               if (confirm('Publish ' + s.theme?.name + ' publicly to the Theme Store?'))
                 void s.run(async () => {
@@ -139,6 +139,7 @@ export function Store({ s, thumbnail }: { s: Studio; thumbnail: () => Promise<st
               <div className="row">
                 <button
                   className="primary"
+                  disabled={s.readOnly}
                   onClick={() => void s.run(() => s.openProject(() => api<Pack>('store/download', t)))}
                 >
                   Download and edit
@@ -146,6 +147,7 @@ export function Store({ s, thumbnail }: { s: Studio; thumbnail: () => Promise<st
                 {t.isOwner && token && (
                   <button
                     className="danger"
+                    disabled={s.readOnly}
                     onClick={() => {
                       if (
                         confirm(

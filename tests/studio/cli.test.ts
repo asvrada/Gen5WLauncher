@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { get } from 'node:http'
+import { get, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { text } from 'node:stream/consumers'
@@ -26,7 +26,7 @@ test('Studio CLI inspects, edits, validates and exports a live workspace', async
     rmSync(dir, { recursive: true, force: true })
   })
   const changes: string[] = []
-  await registerCli(app, dir, false, (key) => changes.push(key))
+  await registerCli(app, dir, (key) => changes.push(key))
   const access = (enabled: boolean) =>
     app.inject({ method: 'PUT', url: '/api/settings/cli', payload: { enabled } })
   assert.deepEqual((await app.inject('/api/settings/cli')).json(), { enabled: false })
@@ -126,14 +126,31 @@ test('Studio CLI inspects, edits, validates and exports a live workspace', async
   assert.deepEqual(await run(['get', key]), saved)
 
   assert.deepEqual(changes, [key, key], 'only successful CLI patches notify the editor')
-  const save = await app.inject({
-    method: 'PUT',
-    url: '/api/packs/' + key,
-    payload: { layout: saved.layout, revision: saved.revision },
-  })
-  assert.equal(save.statusCode, 200)
-  assert.equal(save.json().revision, saved.revision)
-  assert.deepEqual(changes, [key, key], 'renderer saves do not echo')
+  const project = '/api/packs/' + key
+  const payload = { layout: { ...saved.layout, name: 'Renderer edit' }, revision: saved.revision }
+  for (const [method, url, body] of [
+    ['PUT', project, payload],
+    ['DELETE', project, {}],
+    ['POST', '/api/packs', { name: 'New' }],
+    ['POST', '/api/packs', { clone: key }],
+    ['POST', '/api/packs/import', {}],
+    ['POST', project + '/asset', {}],
+    ['POST', project + '/clean', { revision: saved.revision }],
+    ['POST', '/api/store/download', { downloadUrl: 'https://example.com/' }],
+    ['POST', '/api/store/publish', {}],
+    ['DELETE', '/api/store/theme', {}],
+  ] as const) {
+    const denied = await app.inject({ method, url, payload: body, headers: { 'x-studio-token': token } })
+    assert.equal(denied.statusCode, 403, method + ' ' + url)
+    assert.match(denied.json().error, /read-only/i)
+  }
+  choices.push(folder)
+  assert.deepEqual((await app.inject({ method: 'POST', url: '/api/packs/open' })).json(), saved)
+  assert.equal(
+    (await app.inject({ method: 'POST', url: '/api/packs/usb', payload: { keys: [key] } })).statusCode,
+    200,
+  )
+  assert.deepEqual((await app.inject(project)).json(), saved)
 
   const output = join(dir, 'theme.zip')
   await run(['usb', key, output])
@@ -172,6 +189,14 @@ test('Studio CLI inspects, edits, validates and exports a live workspace', async
   assert.throws(() => cliConnection(dir), { code: 'ENOENT' })
   assert.match((await run(['list'], '', true)).error, /Settings/)
   assert.deepEqual((await app.inject('/api/packs/' + imported.key)).json(), updated)
+  const save = await app.inject({
+    method: 'PUT',
+    url: project,
+    payload: { layout: saved.layout, revision: saved.revision },
+  })
+  assert.equal(save.statusCode, 200)
+  assert.equal(save.json().revision, saved.revision)
+  assert.deepEqual(changes, [key, key, imported.key, imported.key], 'renderer saves do not echo')
   assert.deepEqual((await access(true)).json(), { enabled: true })
   assert.notEqual(cliConnection(dir).token, token)
   assert.deepEqual(await run(['get', imported.key]), updated)
@@ -180,10 +205,55 @@ test('Studio CLI inspects, edits, validates and exports a live workspace', async
 
   const reopened = createStudio(library, desktop)
   t.after(() => reopened.close())
+  writeFileSync(join(dir, 'cli.enabled'), '')
   await registerCli(reopened, dir)
+  assert.deepEqual((await reopened.inject('/api/settings/cli')).json(), { enabled: false })
+  assert.match((await run(['list'], '', true)).error, /Settings/)
+  await reopened.inject({ method: 'PUT', url: '/api/settings/cli', payload: { enabled: true } })
   assert.deepEqual(await run(['get', key]), saved)
+  assert.equal((await reopened.inject({ method: 'PUT', url: project, payload })).statusCode, 403)
   await reopened.inject({ method: 'PUT', url: '/api/settings/cli', payload: { enabled: false } })
   assert.deepEqual((await reopened.inject('/api/settings/cli')).json(), { enabled: false })
   assert.deepEqual((await reopened.inject('/api/packs/' + key)).json(), saved)
   assert.deepEqual((await reopened.inject('/api/packs/' + imported.key)).json(), updated)
+})
+
+test('CLI access cannot switch writers during an in-flight project operation', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'studio-cli-switch-'))
+  const attempts: number[] = []
+  const app = createStudio(join(dir, 'library'), {
+    starter: resolve('android/app/assets/packs/default'),
+    chooseFolder: async () => {
+      const enabled = (await app.inject('/api/settings/cli')).json().enabled
+      attempts.push((await access(!enabled)).statusCode)
+      return undefined
+    },
+    openFolder: async () => {},
+  })
+  t.after(async () => {
+    await app.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+  await registerCli(app, dir)
+  const access = (enabled: boolean) =>
+    app.inject({ method: 'PUT', url: '/api/settings/cli', payload: { enabled } })
+
+  const cancelled = await app.inject({ method: 'POST', url: '/api/packs', payload: {} })
+  assert.equal(cancelled.statusCode, 204)
+  assert.deepEqual(attempts, [409])
+  assert.deepEqual((await access(true)).json(), { enabled: true })
+
+  const { socketPath, token } = cliConnection(dir)
+  const create = request({
+    method: 'POST',
+    path: '/api/packs',
+    socketPath,
+    headers: { 'x-studio-token': token, 'content-type': 'application/json' },
+  })
+  create.end('{}')
+  const [response] = await once(create, 'response')
+  response.resume()
+  assert.equal(response.statusCode, 204)
+  assert.deepEqual(attempts, [409, 409])
+  assert.deepEqual((await access(false)).json(), { enabled: false })
 })

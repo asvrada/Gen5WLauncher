@@ -14,6 +14,7 @@ import {
   Image,
   Layers,
   LayoutGrid,
+  LockKeyhole,
   Maximize2,
   Minimize2,
   Minus,
@@ -72,15 +73,15 @@ function Branch({ n, s, depth = 0, filter }: { n: LayoutNode; s: Studio; depth?:
     <div>
       <div
         className={'layer ' + (selected ? 'chosen' : '')}
-        draggable={depth > 0}
+        draggable={!s.readOnly && depth > 0}
         style={{ paddingLeft: 8 + depth * 13 }}
         onDragStart={(e) => e.dataTransfer.setData('text/layer', n.id)}
         onDragOver={(e) => {
-          if (panel) e.preventDefault()
+          if (!s.readOnly && panel) e.preventDefault()
         }}
         onDrop={(e) => {
           const id = e.dataTransfer.getData('text/layer')
-          if (id && panel) {
+          if (!s.readOnly && id && panel) {
             e.preventDefault()
             e.stopPropagation()
             s.edit((t) => move(t.root, id, n.id))
@@ -114,7 +115,7 @@ function LayersPanel({ s }: { s: Studio }) {
       <div className="row heading">
         <Layers />
         Layers
-        <button className="ml-auto" title="Insert layer" onClick={() => s.open('add')}>
+        <button className="ml-auto" disabled={s.readOnly} title="Insert layer" onClick={() => s.open('add')}>
           <Plus />
           Add
         </button>
@@ -166,7 +167,7 @@ function Stage({ s }: { s: Studio }) {
       <div className="row toolbar">
         <button className={!s.simulate ? 'active' : ''} onClick={() => s.play(false)} disabled={full}>
           <MousePointer2 />
-          Edit
+          {s.readOnly ? 'Inspect' : 'Edit'}
         </button>
         <button className={s.simulate ? 'active' : ''} onClick={() => s.play(true)}>
           <Play />
@@ -228,7 +229,9 @@ function Stage({ s }: { s: Studio }) {
             }
             selected={n === t.root ? '' : n.id}
             onSelect={s.select}
-            onBounds={(id, bounds) => s.edit((theme) => setBounds(theme, id, bounds), id)}
+            onBounds={
+              s.readOnly ? undefined : (id, bounds) => s.edit((theme) => setBounds(theme, id, bounds), id)
+            }
             simulate={s.simulate}
             telemetry={s.telemetry}
             pages={s.pages}
@@ -275,11 +278,21 @@ function App() {
       }}
       onDrop={(e) => {
         e.preventDefault()
-        if (s.dialog === 'welcome') return
+        if (s.readOnly || s.dialog === 'welcome') return
         const files = Array.from(e.dataTransfer.files)
         if (files.length) void s.switchProject(() => s.importProjects(files))
       }}
     >
+      {s.cli?.enabled && (
+        <div className="row cli-banner" role="status">
+          <LockKeyhole />
+          <strong>CLI access is on</strong>
+          Only CLI tools can edit themes.
+          <button disabled={s.busy} onClick={() => void s.run(s.toggleCli)}>
+            Turn off CLI access
+          </button>
+        </div>
+      )}
       {(!s.desktop || s.theme) && (
         <header className="row top" inert={s.switching}>
           <div className="brand">
@@ -290,7 +303,7 @@ function App() {
             <FolderOpen />
             Open
           </button>
-          <button title="New theme" onClick={() => s.open('new')}>
+          <button disabled={s.readOnly} title="New theme" onClick={() => s.open('new')}>
             <FilePlus2 />
             New
           </button>
@@ -298,7 +311,7 @@ function App() {
             <Save />
             Save{s.dirty ? ' *' : ''}
           </button>
-          <button disabled={!s.theme} title="Save as" onClick={() => s.open('saveAs')}>
+          <button disabled={s.readOnly || !s.theme} title="Save as" onClick={() => s.open('saveAs')}>
             <Copy />
             <span className="optional">Save as</span>
           </button>
@@ -324,7 +337,7 @@ function App() {
       {s.conflict && !s.dialog && (
         <div className="row" role="alert">
           The CLI updated this project. Autosave is paused to protect your edits.
-          <button disabled={s.busy} onClick={() => s.open('saveAs')}>
+          <button disabled={s.readOnly || s.busy} onClick={() => s.open('saveAs')}>
             Save a copy
           </button>
           <button disabled={s.busy || s.refreshing} onClick={s.loadChanges}>
@@ -354,7 +367,11 @@ function App() {
               <div className="row heading">
                 <SlidersHorizontal />
                 Inspector
-                <button className="ml-auto" title="Edit layout.json" onClick={() => s.open('json')}>
+                <button
+                  className="ml-auto"
+                  title={s.readOnly ? 'View layout.json' : 'Edit layout.json'}
+                  onClick={() => s.open('json')}
+                >
                   <CodeXml />
                 </button>
               </div>
@@ -371,6 +388,7 @@ function App() {
                 </button>
               </div>
               <Inspector
+                readOnly={s.readOnly}
                 theme={s.theme}
                 node={s.node}
                 edit={s.edit}

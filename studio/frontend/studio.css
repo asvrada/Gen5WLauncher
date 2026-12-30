@@ -131,6 +131,24 @@ input::-webkit-inner-spin-button {
   stroke-width: 2.2;
   margin-right: 5px;
 }
+.cli-banner {
+  flex-shrink: 0;
+  justify-content: center;
+  gap: 10px;
+  padding: 5px 12px;
+  background: #b42331;
+  color: white;
+}
+.cli-banner button {
+  padding: 3px 8px;
+  color: white;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cli-banner button:hover:not(:disabled) {
+  background: #8d1423;
+}
 .top {
   background: #101620;
   padding: 12px 18px;

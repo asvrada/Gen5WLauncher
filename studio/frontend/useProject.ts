@@ -5,6 +5,8 @@ import { validate } from './tree.ts'
 import type { Dialog } from './Dialogs.tsx'
 import { useProjectUpdates } from './useProjectUpdates.ts'
 
+type CliStatus = { enabled: boolean }
+
 type ProjectOptions = {
   theme?: Theme
   reset: (theme?: Theme) => void
@@ -29,6 +31,8 @@ export function useProject({
   notify,
 }: ProjectOptions) {
   const [desktop, setDesktop] = useState(false)
+  const [cli, setCli] = useState<CliStatus>()
+  const readOnly = cli?.enabled ?? true
   const [pack, setPack] = useState<Pack>()
   const [conflict, setConflict] = useState<Pack>()
   const [entries, list] = useState<Entry[]>([])
@@ -48,18 +52,31 @@ export function useProject({
     setConflict(undefined)
     notify('Updated from CLI')
   }
+  function sync(next: Pack) {
+    if (!pack || next.key !== pack.key) return
+    const layoutChanged = next.revision !== pack.revision
+    if (layoutChanged && !dirty) return applyUpdate(next)
+    setPack({ ...pack, assets: next.assets })
+    setConflict(layoutChanged ? next : undefined)
+  }
   const refreshing = useProjectUpdates(
     desktop ? pack?.key : undefined,
-    busy || dialog === 'json',
-    (next) => {
-      if (!pack || next.key !== pack.key) return
-      const layoutChanged = next.revision !== pack.revision
-      if (layoutChanged && !dirty) return applyUpdate(next)
-      setPack({ ...pack, assets: next.assets })
-      setConflict(layoutChanged ? next : undefined)
-    },
+    busy || (!readOnly && dialog === 'json'),
+    sync,
     fail,
   )
+
+  async function toggleCli() {
+    if (!cli) return
+    if (!cli.enabled) await save()
+    const next = await api<CliStatus>('settings/cli', { enabled: !cli.enabled }, 'PUT')
+    try {
+      if (!next.enabled && pack) sync(await api<Pack>('packs/' + pack.key))
+    } finally {
+      setCli(next)
+    }
+  }
+
   function activate(next: Pack) {
     setConflict(undefined)
     const previous = localStorage.getItem('recentList')?.split(',') ?? []
@@ -109,6 +126,7 @@ export function useProject({
   function start() {
     return run(async () => {
       const mode = await api<{ desktop: boolean }>('workspace')
+      setCli(mode.desktop ? await api<CliStatus>('settings/cli') : { enabled: false })
       setDesktop(mode.desktop)
       const items = await refresh()
       if (mode.desktop) return
@@ -130,15 +148,16 @@ export function useProject({
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
   useEffect(() => {
-    if (!dirty || busy || pauseAutosave || error || conflict || refreshing) return
+    if (readOnly || !dirty || busy || pauseAutosave || error || conflict || refreshing) return
     const timer = setTimeout(() => void run(save), 900)
     return () => clearTimeout(timer)
-  }, [theme, dirty, busy, pauseAutosave, error, pack, conflict, refreshing])
+  }, [theme, readOnly, dirty, busy, pauseAutosave, error, pack, conflict, refreshing])
 
   async function save() {
     if (!theme || !pack) return
     if (conflict) throw Error('Save a copy or load the CLI changes before continuing.')
     if (dirty) {
+      if (readOnly) throw Error('Turn off CLI access in Settings to edit.')
       const result = await api<{ revision: string }>(
         'packs/' + pack.key,
         { layout: validate(theme), revision: pack.revision },
@@ -152,6 +171,9 @@ export function useProject({
 
   return {
     desktop,
+    cli,
+    readOnly,
+    toggleCli,
     forget,
     pack,
     setPack,

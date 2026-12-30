@@ -50,9 +50,7 @@ async function registerStudio(win: BrowserWindow, profile: Electron.Session) {
       "'sha256-" + createHash('sha256').update(code.replace(/\r\n?/g, '\n')).digest('base64') + "'",
   )
   const changes = new EventEmitter()
-  await registerCli(studio, app.getPath('userData'), process.argv.includes('--enable-cli'), (key) =>
-    changes.emit(key),
-  )
+  await registerCli(studio, app.getPath('userData'), (key) => changes.emit(key))
   profile.protocol.handle('studio', async (request) => {
     const { host, pathname, search } = new URL(request.url)
     const source = request.headers.get('origin')

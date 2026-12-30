@@ -15,7 +15,7 @@ type Props = {
   asset: (path: string) => string
   selected: string
   onSelect: (id: string) => void
-  onBounds: (id: string, bounds: number[]) => void
+  onBounds?: (id: string, bounds: number[]) => void
   simulate: boolean
   telemetry: Record<string, string>
   pages: Record<string, number>
@@ -72,6 +72,7 @@ export function Preview({
   const drag = useRef<Drag | null>(null)
   const [draft, setDraft] = useState<{ id: string; bounds: number[] } | null>(null)
   const buttons = useRef<PageButton[]>([])
+  const editable = !simulate && !!onBounds
   const selection = simulate ? '' : selected
   const sim = useMemo(
     () => sensors(original.tokens, telemetry, original.root, pages),
@@ -103,7 +104,7 @@ export function Preview({
   const mediaKey = asset('layout.json')
   useLayoutEffect(() => {
     if (drag.current) cancel()
-  }, [theme.root])
+  }, [theme.root, editable])
   const scene = useRef({ theme, boxes, pages, sim, asset, simulate })
   useLayoutEffect(() => {
     scene.current = { theme, boxes, pages, sim, asset, simulate }
@@ -156,7 +157,8 @@ export function Preview({
   function down(e: PointerEvent<HTMLCanvasElement>) {
     if (!e.isPrimary || e.button !== 0) return
     const { x, y } = position(e)
-    const resize = !!chosen && chosen.parent?.node.layout === 'freeform' && hitHandle(chosen, x, y)
+    const resize =
+      editable && !!chosen && chosen.parent?.node.layout === 'freeform' && hitHandle(chosen, x, y)
     const hit = resize ? chosen : boxes.findLast((b) => contains(b, x, y))
     if (!hit) return
     const button = buttons.current.findLast((b) => contains(b, x, y))
@@ -168,14 +170,14 @@ export function Preview({
     const { x, y } = position(e)
     const d = drag.current
     if (!d) {
-      const handle = chosen?.parent?.node.layout === 'freeform' && hitHandle(chosen, x, y)
+      const handle = editable && chosen?.parent?.node.layout === 'freeform' && hitHandle(chosen, x, y)
       const hit = boxes.findLast((b) => contains(b, x, y))
       e.currentTarget.style.cursor = handle
         ? 'nwse-resize'
-        : !simulate && hit?.parent?.node.layout === 'freeform'
+        : editable && hit?.parent?.node.layout === 'freeform'
           ? 'move'
           : 'pointer'
-    } else if (!simulate && d.start.parent?.node.layout === 'freeform' && e.isPrimary) {
+    } else if (editable && d.start.parent?.node.layout === 'freeform' && e.isPrimary) {
       setDraft({ id: d.start.node.id, bounds: adjustBounds(d.start, x - d.x, y - d.y, d.resize) })
     }
   }
@@ -191,7 +193,7 @@ export function Preview({
       dx = p.x - d.x,
       dy = p.y - d.y
     if (Math.hypot(dx, dy) > 5) {
-      if (!simulate && d.start.parent?.node.layout === 'freeform') {
+      if (editable && d.start.parent?.node.layout === 'freeform') {
         onBounds(d.start.node.id, adjustBounds(d.start, dx, dy, d.resize))
         return
       }
@@ -247,7 +249,7 @@ export function Preview({
             outlineOffset: -2,
           }}
         >
-          {chosen.parent?.node.layout === 'freeform' && (
+          {editable && chosen.parent?.node.layout === 'freeform' && (
             <span
               style={{
                 position: 'absolute',

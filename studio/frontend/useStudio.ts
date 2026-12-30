@@ -94,7 +94,7 @@ export function useStudio() {
   }, [notice, dialog])
 
   function add(item: LayoutNode, duplicate = false) {
-    if (!theme || !node) return
+    if (project.readOnly || !theme || !node) return
     const ancestor = parent(theme.root, node.id)
     const dest = duplicate ? ancestor : node.layout ? node : ancestor
     if (!dest) return
@@ -139,7 +139,7 @@ export function useStudio() {
     })
   }
 
-  const ready = !dialog && !busy
+  const ready = !dialog && !busy && !project.readOnly
   const canEditLayer = ready && !simulate && !!node && node !== theme?.root
   const actions = {
     save: action(ready && !!theme && !project.conflict, saveLocally),
@@ -155,6 +155,8 @@ export function useStudio() {
     ...project,
     ...preview,
     ...editor,
+    edit: project.readOnly ? () => {} : edit,
+    commit: project.readOnly ? () => {} : commit,
     dialog,
     valueTarget,
     assetTarget,

@@ -98,13 +98,13 @@ export function ThemeActions({ s }: Props) {
   const zip = useRef<HTMLInputElement>(null)
   const folders = useRef<HTMLInputElement>(null)
   function pickFiles(e: React.ChangeEvent<HTMLInputElement>) {
-    if (!e.target.files?.length) return
+    if (s.readOnly || !e.target.files?.length) return
     const items = Array.from(e.target.files)
     e.target.value = ''
     void s.switchProject(() => s.importProjects(items))
   }
   const create = (
-    <button className="primary" onClick={() => s.open('new')}>
+    <button className="primary" disabled={s.readOnly} onClick={() => s.open('new')}>
       <Plus />
       New theme
     </button>
@@ -117,12 +117,12 @@ export function ThemeActions({ s }: Props) {
   )
   const imports = (
     <>
-      <button onClick={() => zip.current?.click()}>
+      <button disabled={s.readOnly} onClick={() => zip.current?.click()}>
         <Download />
         Import ZIP
       </button>
       <input hidden ref={zip} type="file" accept=".zip" onChange={pickFiles} />
-      <button onClick={() => folders.current?.click()}>
+      <button disabled={s.readOnly} onClick={() => folders.current?.click()}>
         <FolderOpen />
         {s.desktop ? 'Import folders' : 'Open folder'}
       </button>
@@ -141,7 +141,7 @@ export function ThemeActions({ s }: Props) {
       <section>
         <h2>Create</h2>
         {create}
-        <button onClick={() => void s.switchProject(s.createStarter)}>
+        <button disabled={s.readOnly} onClick={() => void s.switchProject(s.createStarter)}>
           <Car />
           Start with template
         </button>
@@ -149,7 +149,7 @@ export function ThemeActions({ s }: Props) {
       <section>
         <div>
           <h2>Open</h2>
-          Edit a theme folder containing layout.json in place.
+          Choose a theme folder containing layout.json.
         </div>
         {open}
       </section>
@@ -268,7 +268,7 @@ export function Library({ s }: Props) {
               className="project-remove"
               title={s.desktop ? 'Remove from recent projects' : 'Remove from library'}
               aria-label={'Remove ' + e.name}
-              disabled={!s.desktop && e.key === s.pack?.key}
+              disabled={s.readOnly || (!s.desktop && e.key === s.pack?.key)}
               onClick={() => {
                 if (
                   confirm(
