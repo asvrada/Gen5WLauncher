@@ -1,6 +1,4 @@
-import { useEffect, useState } from 'react'
 import { Settings, Smartphone, Terminal } from 'lucide-react'
-import { api } from '../api.ts'
 import type { Studio } from '../useStudio.ts'
 
 type Props = { s: Studio }
@@ -13,8 +11,6 @@ export function SettingsButton({ s }: Props) {
   )
 }
 
-type CliStatus = { enabled: boolean; error?: string }
-
 const previewActions = {
   idle: 'Start preview',
   starting: 'Cancel startup',
@@ -24,13 +20,7 @@ const previewActions = {
 }
 
 export function StudioSettings({ s }: Props) {
-  const [cli, setCli] = useState<CliStatus>()
-  const { android } = s
-  useEffect(() => {
-    void api<CliStatus>('settings/cli').then(setCli, (error) =>
-      setCli({ enabled: false, error: error.message }),
-    )
-  }, [])
+  const { android, cli } = s
   return (
     <>
       <div className="row">
@@ -43,20 +33,15 @@ export function StudioSettings({ s }: Props) {
           aria-describedby="cli-description"
           aria-checked={!!cli?.enabled}
           disabled={!cli}
-          onClick={() =>
-            void s.run(async () => {
-              setCli(await api<CliStatus>('settings/cli', { enabled: !cli?.enabled }, 'PUT'))
-            })
-          }
+          onClick={() => void s.run(s.toggleCli)}
         >
           {cli ? (cli.enabled ? 'On' : 'Off') : 'Loading…'}
         </button>
       </div>
       <p id="cli-description">
-        Allow local tools running under your account to read, edit and export Studio projects. Changes take
-        effect immediately. Studio remembers this setting on this computer.
+        Allow trusted local tools running under your account to edit themes. The editor becomes read-only and
+        shows live changes. Access turns off when you quit Studio.
       </p>
-      {cli?.error && <p role="alert">{cli.error}</p>}
       <section className="mt-4 border-t border-slate-700 pt-4">
         <div className="row">
           <Smartphone />
@@ -77,7 +62,7 @@ export function StudioSettings({ s }: Props) {
               '. ' +
               (s.pack ? 'Live edits appear on the emulator.' : 'Open a project to start mirroring.')
             : android?.phase === 'starting'
-              ? 'Preparing Android preview. You can close Settings and continue editing.'
+              ? 'Preparing Android preview. You can close Settings and keep using Studio.'
               : 'See live edits on an Android emulator using the launcher’s renderer.'}
         </p>
         {android && (

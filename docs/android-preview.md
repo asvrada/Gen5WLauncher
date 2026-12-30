@@ -59,6 +59,6 @@ Run the smoke test with the same Android SDK and virtual device. Keep the previe
 npm run test:preview
 ```
 
-To select a running emulator, use `npm run test:preview -- emulator-5554`. The test opens Studio with a temporary profile, enables CLI access for that profile and imports a disposable theme. It checks the Studio canvas and emulator screenshots after import, day and night changes, CLI and editor edits, and Undo. It also stops the preview app on the selected emulator and verifies that Studio can reconnect.
+To select a running emulator, use `npm run test:preview -- emulator-5554`. The test opens Studio with a temporary profile, imports a disposable theme and enables CLI access only for the CLI patch. It checks the Studio canvas and emulator screenshots after import, day and night changes, CLI and editor edits, and Undo. It also stops the preview app on the selected emulator and verifies that Studio can reconnect.
 
 Four small test layouts exercise Freeform conversion, grid spans and alignment, telemetry and map visibility, and a GIF stored in `framesDir`. The test samples the same positions on both displays and checks each against the expected colors. Set `GEN5W_PREVIEW_SCREENSHOTS` to an output directory to keep the PNG pairs for inspection. The checks cover selected regions and allow text rasterization to differ.

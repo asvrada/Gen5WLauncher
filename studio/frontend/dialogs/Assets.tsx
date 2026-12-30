@@ -97,7 +97,7 @@ export function Assets({ s }: { s: Studio }) {
   const [mode, change] = useState('raw')
   const [filter, search] = useState('')
   const pack = s.pack!
-  const target = s.assetTarget
+  const target = s.readOnly ? undefined : s.assetTarget
   const [custom, setCustom] = useState(target?.value ?? '')
   const assets = assetChoices(pack.assets, target?.kind)
   const query = filter.trim().toLowerCase()
@@ -173,11 +173,12 @@ export function Assets({ s }: { s: Studio }) {
                 {path}
               </p>
               <div className="row wrap">
-                {actions.map((k) => (
-                  <button key={k} onClick={() => apply(path, k)}>
-                    {k}
-                  </button>
-                ))}
+                {!s.readOnly &&
+                  actions.map((k) => (
+                    <button key={k} onClick={() => apply(path, k)}>
+                      {k}
+                    </button>
+                  ))}
               </div>
             </article>
           )
@@ -189,11 +190,14 @@ export function Assets({ s }: { s: Studio }) {
             ? 'No matching assets.'
             : target
               ? 'No compatible assets. Import files in Assets or enter a custom value.'
-              : 'No assets yet. Import a file to get started.'}
+              : s.readOnly
+                ? 'No assets yet.'
+                : 'No assets yet. Import a file to get started.'}
         </p>
       )}
     </>
   )
+  if (s.readOnly) return gallery
   if (target)
     return (
       <>

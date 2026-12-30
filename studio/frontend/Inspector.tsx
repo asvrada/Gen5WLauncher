@@ -442,6 +442,7 @@ function Field({
   )
 }
 export function Inspector({
+  readOnly,
   theme,
   node,
   edit,
@@ -450,6 +451,7 @@ export function Inspector({
   browsePresets,
   browse,
 }: {
+  readOnly: boolean
   theme: Theme
   node: LayoutNode
   edit: Edit
@@ -534,7 +536,14 @@ export function Inspector({
       )
     }
     if (name.endsWith('ColorMatrix'))
-      return <MatrixField key={node.id} name={name} value={Array.isArray(v) ? v : undefined} set={change} />
+      return (
+        <MatrixField
+          key={`${node.id}-${readOnly}`}
+          name={name}
+          value={Array.isArray(v) ? v : undefined}
+          set={change}
+        />
+      )
     const source =
       s === 'dayStyle' ? 'style' : s === 'dayBackground' ? 'background' : s === 'day' ? 'layer' : s
     const asset = assetFields[source]?.[name]
@@ -596,7 +605,7 @@ export function Inspector({
     )
   }
   return (
-    <div className="inspector">
+    <fieldset className="inspector min-w-0" disabled={readOnly}>
       {error && <p role="alert">{error}</p>}
       {groups.map(({ source: s, title, icon: Icon, open, rows }) => (
         <details key={title} className="property-section" open={open}>
@@ -680,6 +689,6 @@ export function Inspector({
           </div>
         </details>
       )}
-    </div>
+    </fieldset>
   )
 }

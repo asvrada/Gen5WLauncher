@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { Socket } from 'node:net'
 import { join } from 'node:path'
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 
-const routes = new Set([
+const cliRoutes = new Set([
   'GET /api/packs',
   'POST /api/packs',
   'GET /api/packs/:key',
@@ -14,6 +14,19 @@ const routes = new Set([
   'POST /api/packs/import',
   'POST /api/packs/validate',
   'POST /api/packs/usb',
+])
+
+// Treat new non-GET routes as writes until explicitly allowed in read-only mode.
+const readOnlyRoutes = new Set([
+  'PUT /api/settings/cli',
+  'PUT /api/settings/android',
+  'POST /api/android-preview',
+  'POST /api/packs/open',
+  'POST /api/packs/:key/open-folder',
+  'POST /api/packs/:key/export',
+  'POST /api/packs/usb',
+  'POST /api/packs/validate',
+  'POST /api/store/auth/:action',
 ])
 
 function socketPath(token: string) {
@@ -29,24 +42,34 @@ export function cliConnection(profile: string) {
 export async function registerCli(
   studio: FastifyInstance,
   profile: string,
-  sessionOnly = false,
   projectChanged?: (key: string) => void,
 ) {
-  const preference = join(profile, 'cli.enabled')
   const file = join(profile, 'cli.token')
   const server = studio.server
   let token: string | undefined
   let changing = false
-  let startupError: string | undefined
 
+  const writes = new Set<FastifyRequest>()
   studio.addHook('onRequest', async (req, reply) => {
-    if (!(req.raw.socket instanceof Socket)) return
-    if (
-      !token ||
-      req.headers['x-studio-token'] !== token ||
-      !routes.has(req.method + ' ' + req.routeOptions.url)
-    )
+    const route = req.method + ' ' + req.routeOptions.url
+    const cli = req.raw.socket instanceof Socket
+    if (cli && (!token || req.headers['x-studio-token'] !== token || !cliRoutes.has(route)))
       return reply.code(403).send({ error: 'Forbidden' })
+    if (req.method === 'GET' || req.method === 'HEAD' || readOnlyRoutes.has(route)) return
+    if (!cli && (token || changing))
+      return reply
+        .code(403)
+        .send({ error: 'Studio is read-only while CLI access is enabled. Turn it off in Settings to edit.' })
+    writes.add(req)
+  })
+
+  // A folder prompt or media conversion can keep a write pending across a settings change.
+  studio.addHook('onSend', async (req, _reply, payload) => {
+    writes.delete(req)
+    return payload
+  })
+  studio.addHook('onRequestAbort', async (req) => {
+    writes.delete(req)
   })
 
   studio.addHook('preSerialization', async (req, reply, payload) => {
@@ -76,22 +99,20 @@ export async function registerCli(
   }
 
   studio.addHook('onClose', async () => stop())
-  const status = () => ({ enabled: !!token, error: startupError })
+  const status = () => ({ enabled: !!token })
   studio.get('/api/settings/cli', async () => status())
   studio.put<{ Body: { enabled: boolean } }>('/api/settings/cli', async (req, reply) => {
     const enabled = req.body?.enabled
     if (typeof enabled !== 'boolean') throw Error('Expected a CLI access setting.')
     if (changing) return reply.code(409).send({ error: 'CLI access is changing. Try again.' })
+    if (writes.size)
+      return reply
+        .code(409)
+        .send({ error: 'Wait for the current project operation to finish before changing CLI access.' })
     changing = true
     try {
-      if (enabled) {
-        if (!token) await start()
-        if (!existsSync(preference)) writeFileSync(preference, '', { mode: 0o600, flag: 'wx' })
-      } else {
-        rmSync(preference, { force: true })
-        stop()
-      }
-      startupError = undefined
+      if (!enabled) stop()
+      else if (!token) await start()
       return status()
     } catch (error) {
       if (enabled) stop()
@@ -102,11 +123,5 @@ export async function registerCli(
   })
 
   await studio.ready()
-  try {
-    rmSync(file, { force: true })
-    if (sessionOnly || existsSync(preference)) await start()
-  } catch (error) {
-    if (server.listening) server.close()
-    startupError = 'Could not start CLI access. ' + String(error)
-  }
+  rmSync(file, { force: true })
 }
