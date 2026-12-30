@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mapDistribution } from './map-files.ts'
 import { unzipSync, zipSync } from 'fflate'
 
 export function sourceText(path: string) {
@@ -28,27 +28,13 @@ export function shellScript(path: string) {
   return Buffer.from(script)
 }
 
-// Only the distribution files belong in the installer, never the source firmware or build intermediates.
-const mapFiles = [
-  'libaamap.so',
-  'porter/fp/HKMC_GPM.zip',
-  'porter/fp/HKMC_GPM.ids',
-  'porter/delta/HKMC_GPM.delta',
-  'porter/ref/HKMC_GPM.res',
-]
-
 export function launcherArchives(version: string, apk: Buffer, service: Buffer, mapDirectory?: string) {
   if (!unzipSync(service)['classes.dex']) throw new Error('Missing classes.dex in HomeSwitcher')
   let meta = sourceText('android/nemesis/NEMESIS.data.in').replaceAll('@PACKAGE_VERSION@', version)
-  const extras: Record<string, Buffer> = {}
+  const extras = mapDirectory ? mapDistribution(mapDirectory) : {}
   if (mapDirectory) {
     if (!meta.includes('[patch.1]') || !meta.includes('pack=files/porter'))
       throw new Error('Missing Android Auto map descriptor')
-    for (const file of mapFiles) {
-      const bytes = readFileSync(join(mapDirectory, file))
-      if (!bytes.length) throw new Error('Empty map file: ' + file)
-      extras['files/' + file] = bytes
-    }
   } else {
     meta = meta
       .replace('OEM + Android Auto live maps', 'OEM live maps')

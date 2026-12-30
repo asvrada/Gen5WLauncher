@@ -100,6 +100,20 @@ async function launch(signal: AbortSignal): Promise<PreviewDevice> {
   return {
     serial,
     stop,
+    async isRunning() {
+      const { stdout } = await execute(
+        adb,
+        ['-s', serial, 'shell', 'dumpsys', 'activity', app + '/.PreviewActivity'],
+        {
+          signal,
+          timeout: 5000,
+          windowsHide: true,
+        },
+      )
+      return /^\s*ACTIVITY com\.gen5w\.preview\/(?:com\.gen5w\.preview)?\.PreviewActivity\s.*\bpid=\d+/m.test(
+        stdout,
+      )
+    },
     async publish(name, bytes) {
       const write = 'mkdir -p files && cat > files/incoming && mv files/incoming files/' + name
       await command(['-s', serial, 'shell', '-T', 'run-as', app, 'sh', '-c', "'" + write + "'"], bytes)

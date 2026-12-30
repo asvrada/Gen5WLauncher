@@ -29,7 +29,7 @@ export function ProjectPreview({ projectKey, activeTheme, activeAssets }: Props)
       }
       if (!pack) return setStatus('failed')
       const { layout: theme, assets } = pack
-      const sim = sensors(theme.tokens, {})
+      const sim = sensors(theme.tokens, {}, theme.root)
       const boxes = layout(theme, {}, sim.isVisible, '')
       const ctx = target.getContext('2d', { alpha: false })!
       const media = new Media(

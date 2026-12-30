@@ -20,6 +20,7 @@ import {
   Wallpaper,
   type LucideIcon,
 } from 'lucide-react'
+import type { WidgetCapabilities } from '../shared/widgets.ts'
 import type { AnimSpeedSpec, LayoutNode, Theme } from '../shared/model.ts'
 
 type Sources = {
@@ -48,7 +49,7 @@ export const speedRows: (SpeedField | [SpeedField, SpeedField])[] = [
   ['animMinFps', 'animMaxFps'],
 ]
 
-export const themeGroups: Group[] = [
+const themeGroups: Group[] = [
   {
     source: 'theme',
     title: 'Theme details',
@@ -80,7 +81,6 @@ export const themeGroups: Group[] = [
       'bitmapAsset',
       'framesDir',
       'gifAsset',
-      'videoAsset',
       ['fps', 'speed'],
       ...speedRows,
     ],
@@ -98,7 +98,6 @@ export const themeGroups: Group[] = [
       'bitmapAsset',
       'framesDir',
       'gifAsset',
-      'videoAsset',
       ...speedRows,
     ],
   },
@@ -119,7 +118,7 @@ export const themeGroups: Group[] = [
   },
 ]
 
-function layerGroups(panel: boolean): Group[] {
+function layerGroups(panel: boolean, icons = true): Group[] {
   return [
     panel
       ? {
@@ -194,7 +193,7 @@ function layerGroups(panel: boolean): Group[] {
         ...speedRows,
       ],
     },
-    ...(panel ? panelGroups : widgetGroups),
+    ...(panel ? panelGroups : widgetGroups(icons)),
     {
       source: 'dayStyle',
       title: 'Day appearance',
@@ -219,20 +218,7 @@ function layerGroups(panel: boolean): Group[] {
       source: 'action',
       title: 'Action',
       icon: MousePointerClick,
-      rows: [
-        'type',
-        'cmd',
-        'package',
-        'class',
-        'intentAction',
-        'extraKey',
-        'extraType',
-        'extraVal',
-        'extraIntKey',
-        'extraIntValue',
-        'fallbackPackage',
-        'fallbackClass',
-      ],
+      rows: ['type'],
     },
     {
       source: 'animation',
@@ -268,31 +254,73 @@ function layerGroups(panel: boolean): Group[] {
 const panelGroups: Group[] = [
   { source: 'layer', title: 'Paging', icon: GalleryHorizontal, rows: [['swipeEnabled', 'showDots']] },
 ]
-const widgetGroups: Group[] = [
-  {
-    source: 'layer',
-    title: 'Content',
-    icon: FileImage,
-    rows: ['badgeText', 'icon', 'animIcon', 'bitmapAsset', 'scaleType', ['showText', 'wrapText'], 'maxLines'],
-  },
-  {
-    source: 'day',
-    title: 'Day image',
-    icon: Sun,
-    rows: ['icon', 'bitmapAsset'],
-  },
-  {
-    source: 'layer',
-    title: 'Data source',
-    icon: Gauge,
-    rows: ['telemetryKey', ['minValue', 'maxValue'], 'unit', 'orientation'],
-  },
-]
+function widgetGroups(icons: boolean): Group[] {
+  const images: Group[] = icons
+    ? [{ source: 'day', title: 'Day image', icon: Sun, rows: ['icon', 'bitmapAsset'] }]
+    : []
+  return [
+    {
+      source: 'layer',
+      title: 'Content',
+      icon: FileImage,
+      rows: [
+        'badgeText',
+        ...(icons ? (['icon', 'animIcon', 'bitmapAsset', 'scaleType'] as const) : []),
+        ['showText', 'wrapText'],
+        'maxLines',
+      ],
+    },
+    ...images,
+    {
+      source: 'layer',
+      title: 'Data source',
+      icon: Gauge,
+      rows: ['telemetryKey', ['minValue', 'maxValue'], 'unit', 'orientation'],
+    },
+  ]
+}
 
-export const panelProperties = layerGroups(true)
-export const widgetProperties = layerGroups(false)
+const extras = ['extraKey', 'extraType', 'extraVal'] as const
+const component = ['package', 'class'] as const
+const fallback = ['fallbackPackage', 'fallbackClass'] as const
+const rootIntent = [...component, 'intentAction', ...extras] as const
+const actionFields: Record<string, readonly (keyof Sources['action'])[]> = {
+  none: [],
+  preset: ['cmd', 'extraVal'],
+  goto_page: ['cmd'],
+  car_cmd: ['cmd', 'extraVal'],
+  switcher_cmd: ['cmd'],
+  open_themes: ['cmd'],
+  launch: [...component, 'intentAction', ...fallback],
+  launch_search: ['cmd', ...component, ...fallback],
+  launch_projection: component,
+  broadcast: ['intentAction', 'package', ...extras],
+  root_broadcast: rootIntent,
+  root_start: rootIntent,
+  root_service: rootIntent,
+  launch_climate: [],
+  launch_stock: [],
+  sxm_info: [],
+  open_drawer: [],
+  open_theme_store: [],
+  open_switcher: [],
+  open_stock_tester: [],
+  open_car_controls: [],
+  toggle_bar: [],
+  cycle_sound: [],
+  toggle_bg: [],
+  reload_pack: [],
+}
+export const actionTypes = Object.keys(actionFields)
+export function fieldsForAction(type = 'none') {
+  return Object.hasOwn(actionFields, type) ? actionFields[type] : []
+}
 
-export const clockProperties: Group[] = [
+const panelProperties = layerGroups(true)
+const widgetProperties = layerGroups(false)
+const textProperties = layerGroups(false, false)
+
+const clockProperties: Group[] = [
   {
     source: 'layer',
     title: 'Clock settings',
@@ -300,10 +328,10 @@ export const clockProperties: Group[] = [
     open: true,
     rows: ['clockFormat', 'clockUppercase', 'showDate'],
   },
-  ...widgetProperties,
+  ...textProperties,
 ]
 
-export const mapProperties: Group[] = [
+const mapProperties: Group[] = [
   {
     source: 'layer',
     title: 'Live map',
@@ -332,3 +360,11 @@ export const mapProperties: Group[] = [
   },
   ...widgetProperties.filter((group) => group.title !== 'Content'),
 ]
+
+export function propertyGroups(showTheme: boolean, node: LayoutNode, capabilities: WidgetCapabilities) {
+  if (showTheme) return themeGroups
+  if (node.layout) return panelProperties
+  if (capabilities.properties === 'clock') return clockProperties
+  if (capabilities.properties === 'map') return mapProperties
+  return capabilities.icons === false ? textProperties : widgetProperties
+}

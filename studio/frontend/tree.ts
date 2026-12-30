@@ -1,4 +1,6 @@
 import type { LayoutNode, Theme } from '../shared/model.ts'
+import { freeformBounds, layout } from './preview/layout.ts'
+import { widgetCapabilities } from '../shared/widgets.ts'
 import catalog from './presets.ts'
 
 export function walk(root: LayoutNode): LayoutNode[] {
@@ -66,7 +68,18 @@ export const layouts = ['freeform', 'flex_row', 'flex_col', 'grid', 'pager']
 export const composites = ['EV hero', 'Action tile', 'Quick action', 'Now playing', 'Mini player']
 export function copyNode(node: LayoutNode) {
   const clone = structuredClone(node)
-  for (const n of walk(clone)) n.id = (n.kind || n.layout || 'node') + '_' + crypto.randomUUID().slice(0, 8)
+  const nodes = walk(clone)
+  const ids = new Map<string, string>()
+  for (const n of nodes) {
+    const id = (n.kind || n.layout || 'node') + '_' + crypto.randomUUID().slice(0, 8)
+    if (n.id) ids.set(n.id, id)
+    n.id = id
+  }
+  for (const { action } of nodes) {
+    if (action?.type !== 'goto_page' || !action.cmd) continue
+    const target = action.cmd.trim()
+    if (!/^(next|prev|-?\d+)$/i.test(target)) action.cmd = ids.get(target) ?? action.cmd
+  }
   return clone
 }
 export function buildNode(kind: string) {
@@ -165,9 +178,19 @@ export function validate(theme: Theme) {
   return theme
 }
 
-export function separateWidget(node: LayoutNode) {
+export function convertToFreeform(theme: Theme, panel: LayoutNode) {
+  if (panel.layout === 'pager') panel.layout = 'freeform'
+  const pages = reveal(theme.root, panel.id)
+  for (const box of layout(theme, pages, () => true, panel.id)) {
+    if (!box.indicator && box.parent?.node === panel) box.node.bounds ??= freeformBounds(box).map(Math.round)
+  }
+  panel.layout = 'freeform'
+}
+
+export function separateWidget(node: LayoutNode): LayoutNode {
+  const template = widgetCapabilities(node).breakApart
+  if (!template) return node
   const {
-    kind,
     style,
     id,
     width,
@@ -182,17 +205,8 @@ export function separateWidget(node: LayoutNode) {
     visibleWhen,
     hideMode,
   } = node
-  const ring = ['soc_ring', 'telemetry_gauge'].includes(kind || '')
-  const panel = buildNode(
-    kind === 'ev_hero'
-      ? 'EV hero'
-      : ring
-        ? 'flex_col'
-        : kind === 'action_pill'
-          ? 'Quick action'
-          : 'Action tile',
-  )
-  if (ring) {
+  const panel = buildNode(template)
+  if (template === 'flex_col') {
     panel.style = { paddingPx: [16, 14, 16, 14] }
     panel.horizontalAlign = 'center'
     panel.children = [
@@ -220,7 +234,7 @@ export function separateWidget(node: LayoutNode) {
         },
       },
     ]
-  } else if (kind !== 'ev_hero') {
+  } else if (template !== 'EV hero') {
     const elements = walk(panel)
     const icon = elements.find((n) => n.kind === 'icon')!
     if (node.icon) icon.icon = node.icon
@@ -241,7 +255,7 @@ export function separateWidget(node: LayoutNode) {
     bounds,
     marginPx,
     animation,
-    action: action ?? panel.action,
+    action,
     visibleWhen,
     hideMode,
     style: { ...panel.style, ...style },

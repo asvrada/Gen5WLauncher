@@ -37,6 +37,15 @@ export function adjustBounds(box: Box, dx: number, dy: number, resize: boolean) 
       : [clamp(x + dx, 0, inner.w - w - l - r), clamp(y + dy, 0, inner.h - h - t - b), w, h]
   ).map(Math.round)
 }
+export function activePage(node: LayoutNode, pages: Record<string, number>) {
+  const count = node.children?.length ?? 0
+  return node.children?.[clamp(pages[node.id] || 0, 0, count - 1)]
+}
+
+function gridOffset(align: string | undefined, end: string, extra: number) {
+  return align === 'center' ? Math.round(extra / 2) : align === end ? extra : 0
+}
+
 export function layout(
   theme: Theme,
   pages: Record<string, number>,
@@ -62,15 +71,14 @@ export function layout(
     const box: Box = { node, parent, ...rect, inner: { x, y, w, h }, hidden }
     boxes.push(box)
     if (!node.children?.length) return
-    const gap = node.gapPx ?? 16
+    const gap = Math.max(0, Math.trunc(node.gapPx ?? 16))
     if (node.layout === 'pager') {
-      const index = clamp(pages[node.id] || 0, 0, node.children.length - 1)
       const dots =
         node.showDots !== false &&
         !['none', 'hidden', 'off'].includes(node.indicator?.mode ?? '') &&
         node.children.filter((c) => c.swipeEnabled !== false).length > 1
       const height = dots ? stripHeight(node) : 0
-      place(node.children[index] ?? node.children[0], { x, y, w, h: Math.max(1, h - height) }, box)
+      place(activePage(node, pages) ?? node.children[0], { x, y, w, h: Math.max(1, h - height) }, box)
       if (dots) boxes.push({ ...box, x, y: y + h - height, w, h: height, indicator: true })
       return
     }
@@ -87,38 +95,53 @@ export function layout(
     }
     const items = node.children.filter((c) => c.hideMode !== 'collapse' || isVisible(c) || path.has(c))
     if (node.layout === 'grid') {
-      const cols = clamp(node.columns ?? 3, 1, 256),
-        rows = clamp(node.rows ?? 2, 1, 256)
-      const cellW = Math.max(10, (w - gap * (cols - 1)) / cols),
-        cellH = Math.max(10, (h - gap * (rows - 1)) / rows)
-      const used = new Set<number>()
-      let cursor = 0
+      const cols = clamp(Math.trunc(node.columns ?? 3), 1, 24)
+      const rows = clamp(Math.trunc(node.rows ?? 2), 1, 24)
+      const cellW = (w - gap * (cols - 1)) / cols
+      const cellH = (h - gap * (rows - 1)) / rows
+      const maxTrackRows = Math.max(rows, items.length * 2 + 4)
+      const freeAt = Array<number>(cols).fill(0)
+      let row = 0,
+        col = 0
       for (const child of items) {
-        const cs = clamp(child.colSpan ?? 1, 1, cols),
-          rs = clamp(child.rowSpan ?? 1, 1, rows)
-        while (used.has(cursor)) cursor++
-        let row = Math.min(rows - 1, Math.floor(cursor / cols)),
-          col = cursor % cols
-        if (col + cs > cols) {
-          col = 0
-          row = Math.min(rows - 1, row + 1)
+        const cs = clamp(Math.trunc(child.colSpan ?? 1), 1, cols)
+        const rs = Math.max(1, Math.trunc(child.rowSpan ?? 1))
+        while (row < maxTrackRows) {
+          if (col + cs > cols) {
+            row++
+            col = 0
+            continue
+          }
+          const blocked = freeAt.slice(col, col + cs).findIndex((until) => until > row)
+          if (blocked === -1) break
+          col += blocked + 1
         }
-        for (let j = row; j < Math.min(rows, row + rs); j++)
-          for (let i = col; i < col + cs; i++) used.add(j * cols + i)
-        cursor = row * cols + col + cs
+        if (row >= maxTrackRows) break
+        freeAt.fill(row + rs, col, col + cs)
         const [ml, mt, mr, mb] = inset(child.marginPx)
-        const width = Math.max(8, cellW * cs + gap * (cs - 1) - ml - mr),
-          height = Math.max(8, cellH * rs + gap * (rs - 1) - mt - mb)
+        const width = Math.max(1, Math.round(cellW * cs + gap * (cs - 1)) - ml - mr)
+        const height = Math.max(1, Math.round(cellH * rs + gap * (rs - 1)) - mt - mb)
+        const cw = child.width && child.width > 0 ? child.width : width
+        const ch = child.height && child.height > 0 ? child.height : height
         place(
           child,
           {
-            x: x + col * (cellW + gap) + ml,
-            y: y + row * (cellH + gap) + mt,
-            w: Math.min(width, child.width || width),
-            h: Math.min(height, child.height || height),
+            x:
+              x +
+              Math.round(col * (cellW + gap)) +
+              ml +
+              gridOffset(child.horizontalAlign, 'right', width - cw),
+            y:
+              y +
+              Math.round(row * (cellH + gap)) +
+              mt +
+              gridOffset(child.verticalAlign, 'bottom', height - ch),
+            w: cw,
+            h: ch,
           },
           box,
         )
+        col += cs
       }
       return
     }

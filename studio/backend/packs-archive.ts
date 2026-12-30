@@ -1,3 +1,4 @@
+import { assetMime } from '../shared/assets.ts'
 import { createHash } from 'node:crypto'
 import { buffer } from 'node:stream/consumers'
 import { crc32 } from 'node:zlib'
@@ -114,28 +115,17 @@ export function archive(files: Files) {
   return Buffer.from(zipSync(Object.fromEntries(files), { level: 6 }))
 }
 
-const types: Record<string, string> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  svg: 'image/svg+xml',
-  webp: 'image/webp',
-  otf: 'font/otf',
-  ttf: 'font/ttf',
-  json: 'application/json',
-}
 export function contentType(name: string) {
   safePath(name)
-  const ext = name.slice(name.lastIndexOf('.') + 1).toLowerCase()
+  const mime = assetMime(name)
   if (
-    !Object.hasOwn(types, ext) ||
+    !mime ||
     !(/^(img|media|anim|icons|fonts)\//i.test(name) || /^thumbnail\.(png|jpg)$/.test(name)) ||
-    (ext === 'json' && !/^anim\/(?:.+\/)?frames\.json$/i.test(name)) ||
-    /^fonts\//i.test(name) !== /^(ttf|otf)$/.test(ext)
+    (mime === 'application/json' && !/^anim\/(?:.+\/)?frames\.json$/i.test(name)) ||
+    /^fonts\//i.test(name) !== mime.startsWith('font/')
   )
     throw new PackError('Unsupported asset path: ' + name)
-  return types[ext]
+  return mime
 }
 function svg(data: Buffer) {
   const source = data.toString('utf8')

@@ -842,9 +842,9 @@ test('pick assets for individual fields without changing related properties', as
   await expect(star).toHaveCount(0)
   await button('img/old.png').click()
   await choose('GIF Asset', 'anim/loop.gif')
-  await button('Choose Video Asset').click()
-  await page.getByLabel('Custom value').fill('media/video.mp4')
-  await button('Apply').click()
+  await expect(button('Choose Video Asset')).toHaveCount(0)
+  await expect(page.getByLabel('Type', { exact: true }).locator('option[value="video"]')).toHaveCount(0)
+  await expect(page.getByText(/GIF or video to frames in Assets/)).toBeVisible()
   await page.getByTitle('Edit layout.json').click()
   const { root, background } = JSON.parse(await page.getByLabel('Document').inputValue())
   expect(root.children[0]).toMatchObject({
@@ -857,7 +857,6 @@ test('pick assets for individual fields without changing related properties', as
   expect(background).toMatchObject({
     bitmapAsset: 'img/old.png',
     gifAsset: 'anim/loop.gif',
-    videoAsset: 'media/video.mp4',
   })
 })
 

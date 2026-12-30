@@ -73,7 +73,10 @@ export function Preview({
   const [draft, setDraft] = useState<{ id: string; bounds: number[] } | null>(null)
   const buttons = useRef<PageButton[]>([])
   const selection = simulate ? '' : selected
-  const sim = useMemo(() => sensors(original.tokens, telemetry), [original.tokens, telemetry])
+  const sim = useMemo(
+    () => sensors(original.tokens, telemetry, original.root, pages),
+    [original.tokens, telemetry, original.root, pages],
+  )
   const day = sim.values['car.day_mode'] === '1'
   const theme = useMemo(() => (day ? dayTheme(original) : original), [original, day])
   const boxes = useMemo(() => {

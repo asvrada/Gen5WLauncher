@@ -69,7 +69,19 @@ jobs:
           java-version: 17
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"'
       - run: npm ci
-      - run: npm run build:preview-apk
+      - name: Sign the emulator preview with the Studio release key
+        env:
+          GEN5W_PREVIEW_KEYSTORE_BASE64: ${{ secrets.GEN5W_PREVIEW_KEYSTORE_BASE64 }}
+          GEN5W_PREVIEW_KEYSTORE_PASSWORD: ${{ secrets.GEN5W_PREVIEW_KEYSTORE_PASSWORD }}
+        run: |
+          : "${GEN5W_PREVIEW_KEYSTORE_BASE64:?Set the GEN5W_PREVIEW_KEYSTORE_BASE64 release secret}"
+          : "${GEN5W_PREVIEW_KEYSTORE_PASSWORD:?Set the GEN5W_PREVIEW_KEYSTORE_PASSWORD release secret}"
+          GEN5W_PREVIEW_KEYSTORE="$(mktemp "$RUNNER_TEMP/preview.XXXXXX")"
+          export GEN5W_PREVIEW_KEYSTORE
+          trap 'rm -f "$GEN5W_PREVIEW_KEYSTORE"' EXIT
+          printf %s "$GEN5W_PREVIEW_KEYSTORE_BASE64" | base64 --decode > "$GEN5W_PREVIEW_KEYSTORE"
+          unset GEN5W_PREVIEW_KEYSTORE_BASE64
+          npm run build:preview-apk -- --release
       - uses: actions/upload-artifact@v4
         with:
           name: Android-preview

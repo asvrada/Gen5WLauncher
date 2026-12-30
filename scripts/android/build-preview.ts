@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { promisify } from 'node:util'
 import { previewSdk } from './preview-sdk.ts'
@@ -23,7 +23,14 @@ function latest(group: string, file: string) {
   return join(dir, found)
 }
 
-export async function buildPreview(signal?: AbortSignal) {
+export async function buildPreview(signal?: AbortSignal, mode: 'development' | 'release' = 'development') {
+  const release = mode === 'release'
+  const key = release ? process.env.GEN5W_PREVIEW_KEYSTORE : 'keys/development/gen5w-preview.p12'
+  if (!key || (release && !statSync(key, { throwIfNoEntry: false })?.isFile()))
+    throw Error('Set GEN5W_PREVIEW_KEYSTORE to the dedicated Studio preview PKCS12 file.')
+  if (release && !process.env.GEN5W_PREVIEW_KEYSTORE_PASSWORD)
+    throw Error('Set GEN5W_PREVIEW_KEYSTORE_PASSWORD to the Studio preview keystore password.')
+
   const run = async (tool: string, ...args: string[]) => {
     await execute(tool, args, { signal, windowsHide: true })
   }
@@ -36,7 +43,6 @@ export async function buildPreview(signal?: AbortSignal) {
   const android = join(latest('platforms', 'android.jar'), 'android.jar')
   const tools = latest('build-tools', 'lib/d8.jar')
   const output = 'build/preview'
-  const key = 'keys/development/gen5w-preview.p12'
   const apk = join(output, 'Gen5WPreview.apk')
   mkdirSync(output, { recursive: true })
   const dir = mkdtempSync(join(output, 'tmp-'))
@@ -90,7 +96,7 @@ export async function buildPreview(signal?: AbortSignal) {
     )
     await run(java('jar'), 'uf', base, '-C', dir, 'classes.dex')
     await run(join(tools, 'zipalign'), '-f', '4', base, aligned)
-    if (!existsSync(key)) {
+    if (!release && !existsSync(key)) {
       mkdirSync('keys/development', { recursive: true })
       await run(
         java('keytool'),
@@ -118,8 +124,10 @@ export async function buildPreview(signal?: AbortSignal) {
       'sign',
       '--ks',
       key,
+      '--ks-key-alias',
+      'preview',
       '--ks-pass',
-      'pass:android',
+      release ? 'env:GEN5W_PREVIEW_KEYSTORE_PASSWORD' : 'pass:android',
       '--out',
       apk,
       aligned,

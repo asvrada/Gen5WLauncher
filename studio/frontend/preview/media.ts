@@ -1,3 +1,4 @@
+import { isFont, isGif, isFrameName, isSvg } from '../../shared/assets.ts'
 import { clamp } from './layout.ts'
 
 export type Raster = HTMLImageElement | HTMLVideoElement | HTMLCanvasElement
@@ -17,21 +18,6 @@ type GifDecoder = {
 }
 const maxIconSize = 512
 let serial = 0
-
-function isFrameName(file: unknown): file is string {
-  return typeof file === 'string' && /^[^/\\]+\.(jpe?g|png|webp)$/i.test(file)
-}
-
-export function animationFolders(assets: readonly string[]) {
-  const folders = new Set<string>()
-  for (const path of assets) {
-    if (!path.startsWith('anim/')) continue
-    const folder = path.slice(0, path.lastIndexOf('/'))
-    const file = path.slice(folder.length + 1)
-    if (file === 'frames.json' || isFrameName(file)) folders.add(folder)
-  }
-  return [...folders]
-}
 
 function previewSvg(svg: string) {
   if (!/<svg[^>]+xmlns\s*=/.test(svg)) svg = svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"')
@@ -57,7 +43,7 @@ async function fetchAsset(url: string, signal: AbortSignal) {
 }
 
 export async function imageSource(path: string, asset: AssetUrl, signal: AbortSignal) {
-  if (!/\.svg$/i.test(path)) return asset(path)
+  if (!isSvg(path)) return asset(path)
   const response = await fetchAsset(asset(path), signal)
   const svg = previewSvg(await response.text())
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
@@ -141,7 +127,7 @@ export class Media {
     return img
   }
   frame(folder: string, t: number, fps?: number, track = 'backdrop') {
-    if (/\.gif$/i.test(folder)) return this.gif(folder)
+    if (isGif(folder)) return this.gif(folder)
     folder = folder.replace(/\/frames\.json$|\/$/i, '')
     const seq = this.sequences.get(track)
     if (seq?.folder !== folder) {
@@ -255,7 +241,7 @@ export class Media {
     return canvas
   }
   font(path?: string) {
-    if (!path || !/\.(ttf|otf)$/i.test(path))
+    if (!path || !isFont(path))
       return path === 'monospace'
         ? 'monospace'
         : path?.includes('condensed')

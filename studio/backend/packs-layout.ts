@@ -1,3 +1,5 @@
+import { widgetCapabilities } from '../shared/widgets.ts'
+import { backgroundAssets, backgroundFields, isFont } from '../shared/assets.ts'
 import { randomUUID } from 'node:crypto'
 import metadata from '../../package.json' with { type: 'json' }
 
@@ -56,13 +58,13 @@ export function blank(name = 'Untitled theme'): Theme {
   }
 }
 
-function aliases(target: unknown, keys: Record<string, string>, mode: 'copy' | 'move' = 'copy') {
+function aliases(target: unknown, keys: Record<string, string>) {
   const data = record(target)
   for (const [from, to] of Object.entries(keys)) {
     const current = data[to]
-    const blank = mode === 'move' && typeof current === 'string' && !current.trim()
+    const blank = typeof current === 'string' && !current.trim()
     if (data[from] != null && (current == null || blank)) data[to] = data[from]
-    if (mode === 'move') delete data[from]
+    delete data[from]
   }
 }
 function insets(value: unknown) {
@@ -86,12 +88,12 @@ function normalizeNode(node: LayoutNode, depth: number, ids = new Set<string>())
   if (node.day != null) {
     validateFields(node.day, 'day')
     if (node.day.style != null) {
-      aliases(node.day.style, styleAliases, 'move')
+      aliases(node.day.style, styleAliases)
       validateFields(node.day.style, 'style')
     }
   }
   if ((node.kind ?? node.type) === 'clock') {
-    aliases(node, { format: 'clockFormat', uppercase: 'clockUppercase' }, 'move')
+    aliases(node, { format: 'clockFormat', uppercase: 'clockUppercase' })
   }
   if (node.paddingPx != null) node.paddingPx = insets(node.paddingPx)
   if (node.marginPx != null) node.marginPx = insets(node.marginPx)
@@ -105,12 +107,13 @@ function normalizeNode(node: LayoutNode, depth: number, ids = new Set<string>())
       page: 'cmd',
       tab: 'cmd',
     })
-    if (node.action.extraIntKey && !node.action.extraKey)
-      Object.assign(node.action, {
-        extraKey: node.action.extraIntKey,
-        extraType: 'int',
-        extraVal: String(node.action.extraIntValue ?? 0),
-      })
+    if (node.action.extraIntKey && !node.action.extraKey) {
+      node.action.extraKey = node.action.extraIntKey
+      node.action.extraType ??= 'int'
+      node.action.extraVal ??= String(node.action.extraIntValue ?? 0)
+    }
+    delete node.action.extraIntKey
+    delete node.action.extraIntValue
   }
   const panel = depth === 0 || node.type === 'panel' || Boolean(node.layout) || node.children != null
   if (node.id == null || node.id === '') node.id = (panel ? 'panel_' : 'w_') + randomUUID().slice(0, 6)
@@ -161,7 +164,7 @@ export function layoutFrom(input: unknown) {
   const backgroundAliases = { posterAsset: 'bitmapAsset', animAsset: 'framesDir' }
   aliases(layout.background, backgroundAliases)
   if (layout.background.day != null) {
-    aliases(layout.background.day, backgroundAliases, 'move')
+    aliases(layout.background.day, backgroundAliases)
     validateFields(layout.background.day, 'background')
   }
   validateFields(layout.tokens, 'tokens')
@@ -279,11 +282,6 @@ export function layoutBytes(layout: Theme) {
   })
 }
 
-const nonIcons = new Set(
-  'spacer divider text sensor label progress_bar page_indicator clock telemetry_badge soc_ring ring_gauge telemetry_gauge switcher_status'.split(
-    ' ',
-  ),
-)
 export function referenced(source: Theme, assets: Files) {
   const layout = structuredClone(source)
   const refs = new Set<string>()
@@ -319,20 +317,13 @@ export function referenced(source: Theme, assets: Files) {
   const type = bg.type.toLowerCase()
   for (const look of [bg, bg.day]) {
     if (!look) continue
-    if (!['image', 'bitmap', 'video'].includes(type)) delete look.bitmapAsset
-    if (!['gif', 'animated_gif'].includes(type)) delete look.gifAsset
-    if (type !== 'video') delete look.videoAsset
-    if (
-      look.videoAsset ||
-      look.gifAsset ||
-      !['animated_frames', 'frames', 'frame_loop', 'sequence', 'gif', 'animated_gif', 'video'].includes(type)
-    )
-      delete look.framesDir
+    const keep = backgroundAssets(type, look)
+    for (const key of backgroundFields) if (!keep[key]) delete look[key]
     add(look.bitmapAsset)
     add(look.gifAsset || look.videoAsset || look.framesDir, true)
   }
   function visit(n: LayoutNode) {
-    if (n.type === 'panel' || nonIcons.has(n.kind?.toLowerCase() ?? '')) {
+    if (widgetCapabilities(n).icons === false) {
       delete n.icon
       delete n.animIcon
       delete n.bitmapAsset
@@ -350,8 +341,7 @@ export function referenced(source: Theme, assets: Files) {
       add(look.style?.mapMask)
       add(look.style?.mapMaskCar)
     }
-    for (const font of [n.style?.fontFamily, n.indicator?.fontFamily])
-      if (font && /\.[to]tf$/i.test(font)) add(font)
+    for (const font of [n.style?.fontFamily, n.indicator?.fontFamily]) if (font && isFont(font)) add(font)
     add(n.animIcon, true)
     n.children?.forEach(visit)
   }

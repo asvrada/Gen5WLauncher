@@ -278,3 +278,51 @@ test('clock fallback and cleared day assets survive reopening a legacy theme', (
   assert.equal(reopened.background.day?.bitmapAsset, undefined)
   assert.equal(reopened.root.day?.style?.bgAnimAsset, undefined)
 })
+
+test('resetting imported style, action and background aliases survives a save and reopen', async (t) => {
+  const { app } = fixture(t)
+  const layout = {
+    background: { type: 'animated_frames', animAsset: 'anim/test', posterAsset: 'img/poster.png' },
+    root: {
+      id: 'stack',
+      style: { animAsset: 'anim/card', fontSizePx: 35, titleSizePx: 18, gradientEndColor: '#FFFF0000' },
+      action: { type: 'goto_page', page: 'home' },
+    },
+  }
+  const {
+    key,
+    revision,
+    layout: draft,
+  } = (await app.inject({ method: 'POST', url: '/api/packs', payload: { layout } })).json()
+  assert.equal(draft.background.framesDir, 'anim/test')
+  assert.equal(draft.root.style.titleSizePx, 18)
+  assert.equal(draft.root.action.cmd, 'home')
+  delete draft.background.framesDir
+  delete draft.background.bitmapAsset
+  delete draft.root.style.titleSizePx
+  delete draft.root.style.bgAnimAsset
+  delete draft.root.style.bgEndColor
+  delete draft.root.action.cmd
+  const url = '/api/packs/' + key
+  const saved = await app.inject({ method: 'PUT', url, payload: { layout: draft, revision } })
+  assert.equal(saved.statusCode, 200, saved.body)
+  const reopened = (await app.inject({ url })).json().layout
+  assert.equal(reopened.background.framesDir, undefined)
+  assert.equal(reopened.background.bitmapAsset, undefined)
+  assert.deepEqual(reopened.root.style, {})
+  assert.deepEqual(reopened.root.action, { type: 'goto_page' })
+})
+
+test('clearing a migrated integer extra removes it permanently', () => {
+  const theme = layoutFrom({
+    root: { id: 'panel', action: { type: 'launch', extraIntKey: 'index', extraIntValue: 3 } },
+  })
+  const action = theme.root.action!
+  assert.equal(action.extraKey, 'index')
+  assert.equal(action.extraType, 'int')
+  assert.equal(action.extraVal, '3')
+  delete action.extraKey
+  delete action.extraType
+  delete action.extraVal
+  assert.deepEqual(layoutFrom(json(layoutBytes(theme))).root.action, { type: 'launch' })
+})

@@ -35,7 +35,7 @@ If none of these files exists, `npm run build:android` and `npm run release` sto
 
 Run `npm run build:android`. The build runs the host tests, compiles both Java programs, and checks the APK signature, alignment, and manifest. Find the signed APK and both NEMESIS archives in `dist/development/`.
 
-The standalone NEMESIS 1.3 installer supports OEM navigation. The Node build does not compile the optional Android Auto Home Map component. To include it, set `GEN5W_AAMAP_FILES` to the trusted, prebuilt `files/` directory for the matching launcher version before either Android build. The packager requires all five [distribution files](../android/aamap/README.txt). Leave this variable unset for a standalone build. Studio and its preview APK need neither the map component nor the OEM framework.
+The standalone NEMESIS 1.3 installer supports OEM navigation. The Node build does not compile the optional Android Auto Home Map component. To include it, set `GEN5W_AAMAP_FILES` to the trusted, prebuilt `files/` directory for the matching launcher version before either Android build. The packager requires all five [distribution files](../android/aamap/README.txt). For that optional build, put the Android NDK’s `llvm-readelf` on PATH or set `GEN5W_READELF` to its executable path. Studio checks the library’s KitKat ABI and reads the fingerprint ZIP before packaging. Leave the map directory unset for a standalone build. Studio and its preview APK need neither the map component nor the OEM framework.
 
 The first build creates `keys/development/gen5w-launcher-app.p12` and `keys/development/gen5w-launcher-app.pass`. Keep both files private. Development builds ignore the publisher's keystore and password. [Android requires the same signing certificate](https://developer.android.com/studio/publish/app-signing#considerations) for in-place updates on Gen5W.
 
@@ -53,12 +53,12 @@ Run `npm run test:desktop` after building. Add `-- path/to/theme.zip` to exercis
 
 ### Publish Studio manually
 
-Push a tag matching the package version, such as `studio-v0.6.6` for Studio alone or `v0.6.6` for a shared release. The [Studio workflow](../.github/workflows/studio.yml) builds and tests Windows and Linux packages for x64 and arm64. It uploads workflow artifacts and leaves publication to you. Branch pushes, pull requests and manual runs skip packaging.
+[Configure the dedicated preview signing key](android-preview.md#sign-preview-apks-for-studio-releases) once before tagging. Push a tag matching the package version, such as `studio-v0.6.6` for Studio alone or `v0.6.6` for a shared release. The [Studio workflow](../.github/workflows/studio.yml) builds and tests Windows and Linux packages for x64 and arm64. It uploads workflow artifacts and leaves publication to you. Branch pushes, pull requests and manual runs skip packaging.
 
 In each terminal, run `export GH_REPO=OWNER/Gen5WLauncher`, replacing `OWNER` with the account that owns the tag. Confirm the destination with `gh repo view "$GH_REPO" --json nameWithOwner` before downloading or publishing.
 
 1. Wait for the tag run to pass. Check out that tag and use the same GitHub Actions run ID for all downloads.
-2. Run these commands on each Mac with native Node.js. If you only have Apple Silicon, build the arm64 ZIP first, then follow the Intel instructions below in a separate checkout. Replace `RUN_ID` with the numeric run ID. Each build bundles the same debug-signed emulator APK as the Windows and Linux packages. The smoke test verifies that the bundled APK matches the downloaded file.
+2. Run these commands on each Mac with native Node.js. If you only have Apple Silicon, build the arm64 ZIP first, then follow the Intel instructions below in a separate checkout. Replace `RUN_ID` with the numeric run ID. Each build bundles the same signed emulator APK as the Windows and Linux packages. The smoke test verifies that the bundled APK matches the downloaded file.
 
    ```sh
    npm ci

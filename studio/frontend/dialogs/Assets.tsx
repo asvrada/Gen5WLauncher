@@ -1,19 +1,14 @@
+import { animationFolders, isFont, isGif, isSvg, isRaster, assetMime } from '../../shared/assets.ts'
 import { useEffect, useRef, useState } from 'react'
-import { Check, Film } from 'lucide-react'
+import { Check } from 'lucide-react'
 import c from '../presets.ts'
 import { api, dataURL, type Pack } from '../api.ts'
 import { find } from '../tree.ts'
 import type { AssetTarget, Studio } from '../useStudio.ts'
-import { animationFolders, animationInfo, imageSource, Media } from '../preview/media.ts'
-
-const isFont = (path: string) => /\.(otf|ttf)$/i.test(path)
-const isVideo = (path: string) => /\.(mp4|m4v|webm)$/i.test(path)
-const isGif = (path: string) => /\.gif$/i.test(path)
+import { animationInfo, imageSource, Media } from '../preview/media.ts'
 
 function isAnimation(path: string) {
-  return (
-    path === 'anim' || (path.startsWith('anim/') && !isGif(path) && !isVideo(path) && !/\.svg$/i.test(path))
-  )
+  return path === 'anim' || (path.startsWith('anim/') && !isGif(path) && !isSvg(path))
 }
 
 function assetChoices(assets: string[], kind?: AssetTarget['kind']) {
@@ -27,15 +22,11 @@ function assetChoices(assets: string[], kind?: AssetTarget['kind']) {
       return [...animationFolders(assets), ...files.filter(isGif)]
     case 'gif':
       return files.filter(isGif)
-    case 'video':
-      return files.filter(isVideo)
     case 'mask':
-      return files.filter((path) => /\.png$/i.test(path))
+      return files.filter((path) => assetMime(path) === 'image/png')
     case 'raster':
     case 'image':
-      return files.filter(
-        (path) => /\.(png|jpe?g|webp|gif)$/i.test(path) || (kind === 'image' && /\.svg$/i.test(path)),
-      )
+      return files.filter((path) => isRaster(path) || (kind === 'image' && isSvg(path)))
     default:
       return [...animationFolders(assets), ...files]
   }
@@ -131,7 +122,7 @@ export function Assets({ s }: { s: Studio }) {
         node.style.fontFamily = path
       } else {
         node.icon = path
-        if (!path.endsWith('.svg')) node.bitmapAsset = path
+        if (!isSvg(path)) node.bitmapAsset = path
         else delete node.bitmapAsset
       }
     })
@@ -153,8 +144,6 @@ export function Assets({ s }: { s: Studio }) {
           const font = isFont(path) || target?.kind === 'font'
           const preview = font ? (
             <FontSample pack={pack} path={path} />
-          ) : isVideo(path) ? (
-            <Film aria-hidden />
           ) : (
             <Thumbnail pack={pack} path={path} />
           )
@@ -198,11 +187,9 @@ export function Assets({ s }: { s: Studio }) {
         <p>
           {assets.length
             ? 'No matching assets.'
-            : target?.kind === 'video'
-              ? 'No video files available. Use Assets to convert a video to frames, then choose a frame folder.'
-              : target
-                ? 'No compatible assets. Import files in Assets or enter a custom value.'
-                : 'No assets yet. Import a file to get started.'}
+            : target
+              ? 'No compatible assets. Import files in Assets or enter a custom value.'
+              : 'No assets yet. Import a file to get started.'}
         </p>
       )}
     </>
