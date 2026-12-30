@@ -1,3 +1,4 @@
+import childProcess from 'node:child_process'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -111,6 +112,31 @@ test('optional map packaging includes only complete distribution files', (t) => 
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, file)
   }
+  const elf = `Class: ELF32
+  Machine: ARM
+  Type: DYN (Shared object file)
+  0x00000004 (HASH) 0x123
+  0x0000000e (SONAME) Library soname: [libaamap.so]
+  0x00000001 (NEEDED) Shared library: [libdl.so]
+  0x00000001 (NEEDED) Shared library: [libc.so]
+  1: 00000000 0 FUNC GLOBAL DEFAULT UND malloc
+  2: 00000001 6 FUNC GLOBAL DEFAULT 8 Java_com_google_android_projection_protocol_HomeMap_look
+  3: 00000002 6 FUNC GLOBAL DEFAULT 8 Java_com_google_android_projection_protocol_HomeMap_announce`
+  let output = elf
+  t.mock.method(childProcess, 'execFileSync', () => output)
+  assert.throws(build, /libaamap.so/)
+  const lib = Buffer.alloc(52)
+  lib.set([0x7f, 69, 76, 70, 1, 1, 1])
+  writeFileSync(join(dir, files[0]), lib)
+  assert.throws(build, /HKMC_GPM.zip/)
+  writeFileSync(join(dir, files[1]), zipSync({ hashes: Buffer.from('metadata\n    return-void') }))
+  assert.throws(build, /HKMC_GPM.zip/)
+  writeFileSync(join(dir, files[1]), zipSync({ hashes: Buffer.from('abc') }))
+  for (const invalid of ['ELF32', 'ARM', 'DYN', '(HASH)', 'libc.so', 'HomeMap_look', 'malloc']) {
+    output = elf.replace(invalid, 'wrong')
+    assert.throws(build, /libaamap.so/, invalid)
+  }
+  output = elf
   const { inner, usb } = build()
   const pkg = unzipSync(inner)
   assert.deepEqual(

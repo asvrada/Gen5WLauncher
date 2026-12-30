@@ -1,4 +1,5 @@
 import { test, type TestContext } from 'node:test'
+import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -36,7 +37,12 @@ function fixture(t: TestContext, publish?: PreviewDevice['publish']) {
         autoStart: true,
         packaged: false,
         lockFile: join(root, 'preview.sqlite'),
-        launch: async () => ({ serial: 'emulator-5554', publish, stop: async () => {} }),
+        launch: async () => ({
+          serial: 'emulator-5554',
+          publish,
+          isRunning: async () => true,
+          stop: async () => {},
+        }),
       }),
   )
   t.after(async () => {
@@ -158,6 +164,7 @@ test('only one preview starts across profiles, and stop, failed start and quit r
       return {
         serial: 'emulator-5554',
         publish: async () => {},
+        isRunning: async () => true,
         async stop() {
           stops++
           await stopping
@@ -232,4 +239,73 @@ test('closing Studio cancels preview startup before releasing the session', asyn
   await app.close()
   assert.equal(cancelled, true)
   rmSync(dir, { recursive: true, force: true })
+})
+
+test('a release preview fails before compilation when dedicated signing inputs are missing', () => {
+  const env = {
+    ...process.env,
+    JAVA_HOME: resolve('unavailable-jdk'),
+    GEN5W_PREVIEW_KEYSTORE: '',
+    GEN5W_PREVIEW_KEYSTORE_PASSWORD: '',
+  }
+  function run() {
+    const result = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', 'scripts/android/preview-apk.ts', '--release'],
+      {
+        env,
+        encoding: 'utf8',
+      },
+    )
+    assert.equal(result.status, 1)
+    return result.stderr
+  }
+  assert.match(run(), /GEN5W_PREVIEW_KEYSTORE\b/)
+  env.GEN5W_PREVIEW_KEYSTORE = resolve('package.json')
+  assert.match(run(), /GEN5W_PREVIEW_KEYSTORE_PASSWORD/)
+})
+
+test('idle preview survives a transient ADB error and releases the lock after confirmed exit', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'preview-recovery-'))
+  let result: boolean | Error = new Error('Transient ADB error')
+  const session = previewSession({
+    packaged: true,
+    lockFile: join(dir, 'lock.sqlite'),
+    launch: async () => ({
+      serial: 'emulator-5554',
+      publish: async () => {},
+      stop: async () => {},
+      async isRunning() {
+        if (result instanceof Error) throw result
+        return result
+      },
+    }),
+  })
+  const first = createStudio(join(dir, 'one'), undefined, session)
+  const second = createStudio(join(dir, 'two'), undefined, session)
+  t.after(async () => {
+    await Promise.all([first.close(), second.close()])
+    rmSync(dir, { recursive: true, force: true })
+  })
+  const url = '/api/settings/android'
+  const start = { method: 'PUT', url, payload: { enabled: true } } as const
+  await first.inject(start)
+  assert.equal((await first.inject(url)).json().phase, 'running')
+  result = true
+  assert.equal((await first.inject(url)).json().phase, 'running')
+  result = false
+  assert.equal((await first.inject(url)).json().phase, 'running')
+  assert.match((await second.inject(start)).json().message, /already in use/)
+  const disconnected = (await first.inject(url)).json()
+  assert.equal(disconnected.phase, 'error')
+  assert.match(disconnected.message, /emulator-5554/)
+  result = true
+  await second.inject(start)
+  assert.equal((await second.inject(url)).json().phase, 'running')
+  result = new Error('emulator exited')
+  await second.inject(url)
+  assert.equal((await second.inject(url)).json().phase, 'error')
+  result = true
+  await first.inject(start)
+  assert.equal((await first.inject(url)).json().phase, 'running')
 })
