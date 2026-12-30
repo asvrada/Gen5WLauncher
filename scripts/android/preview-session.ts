@@ -21,7 +21,12 @@ export function emulatorSerial(list: string, selected?: string) {
 
 type Publish = (name: 'pack.zip' | 'state.json', bytes: Buffer) => Promise<void>
 
-export type PreviewDevice = { serial: string; publish: Publish; stop: () => Promise<void> }
+export type PreviewDevice = {
+  serial: string
+  publish: Publish
+  isRunning: () => Promise<boolean>
+  stop: () => Promise<void>
+}
 type Options = {
   launch: (signal: AbortSignal) => Promise<PreviewDevice>
   autoStart?: boolean
@@ -39,9 +44,12 @@ export function previewSession({ launch, autoStart, packaged, lockFile }: Option
     let currentAssets = ''
     let pending: AndroidPreview | undefined
     let running: Promise<void> | undefined
+    let checking: Promise<void> | undefined
+    let missed = 0
 
     function release(error?: unknown) {
       device = undefined
+      missed = 0
       lock?.close()
       lock = undefined
       status = error
@@ -83,7 +91,24 @@ export function previewSession({ launch, autoStart, packaged, lockFile }: Option
       }
     }
 
-    api.get('/api/settings/android', async () => status)
+    async function check(active: PreviewDevice) {
+      const alive = await active.isRunning().catch(() => false)
+      if (device !== active || status.phase !== 'running') return
+      missed = alive ? 0 : missed + 1
+      if (missed >= 2) {
+        transition = stop(Error('Lost Android preview on ' + active.serial + '. Start preview again.'))
+        await transition
+      }
+    }
+
+    api.get('/api/settings/android', async () => {
+      if (device && status.phase === 'running') {
+        await (checking ??= check(device).finally(() => {
+          checking = undefined
+        }))
+      }
+      return status
+    })
     api.put<{ Body: { enabled: boolean } }>('/api/settings/android', async (req) => {
       const enabled = req.body?.enabled
       if (typeof enabled !== 'boolean') throw Error('Expected an Android preview setting.')
