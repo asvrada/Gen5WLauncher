@@ -23,18 +23,13 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { LayoutNode, Theme } from '../shared/model.ts'
+import { widgetCapabilities } from '../shared/widgets.ts'
 import { speedSource } from './preview/animation.ts'
-import {
-  clockProperties,
-  mapProperties,
-  panelProperties,
-  themeGroups,
-  widgetProperties,
-  type Section,
-} from './inspectorGroups.ts'
+import { actionTypes, fieldsForAction, propertyGroups, type Section } from './inspectorGroups.ts'
 import c from './presets.ts'
 import type { AssetTarget, ValueTarget } from './useStudio.ts'
 import {
+  convertToFreeform,
   find,
   layouts,
   parent,
@@ -99,7 +94,6 @@ const assetFields: Partial<Record<Section, Record<string, AssetField>>> = {
     bitmapAsset: ['raster', FileImage],
     framesDir: ['frames', FolderOpen],
     gifAsset: ['gif', Film],
-    videoAsset: ['video', Film],
   },
 }
 const booleans =
@@ -122,7 +116,7 @@ const choices: Record<string, string[]> = {
   mode: ['dots', 'numbers', 'pills', 'none'],
   hideMode: ['hidden', 'collapse'],
   fontWeight: ['normal', 'bold', 'light', 'medium'],
-  extraType: ['string', 'int', 'boolean', 'float'],
+  extraType: ['str', 'int', 'bool'],
 }
 const fieldLabels: Record<string, string> = {
   mapMask: 'Map Mask (PNG)',
@@ -166,12 +160,6 @@ const label = (k: string) =>
     .replace(/ Px$/, ' (px)')
 
 type DynamicField = Exclude<ValueTarget['field'], 'telemetryKey'>
-const textWidgets = ['text', 'sensor', 'label', 'action_pill', 'tile']
-const dynamicWidgets: Record<DynamicField, string[]> = {
-  title: [...textWidgets, 'progress_bar'],
-  subtitle: textWidgets,
-  badgeText: ['tile'],
-}
 
 function BrowseButton({
   icon: Icon,
@@ -470,15 +458,8 @@ export function Inspector({
 }) {
   const [error, fail] = useState('')
   const container = parent(theme.root, node.id)
-  const groups = showTheme
-    ? themeGroups
-    : node.layout
-      ? panelProperties
-      : node.kind === 'clock'
-        ? clockProperties
-        : node.kind === 'live_map'
-          ? mapProperties
-          : widgetProperties
+  const capabilities = widgetCapabilities(node)
+  const groups = propertyGroups(showTheme, node, capabilities)
   function target(t: Theme, key: Section, create = false) {
     if (key === 'theme') return t
     if (key === 'background' || key === 'tokens') return t[key]
@@ -515,20 +496,7 @@ export function Inspector({
       )
     }
     const v = (target(theme, s) as Record<string, Attr>)[name]
-    const options =
-      name === 'type'
-        ? s === 'background'
-          ? [...c.backgroundTypes, 'video']
-          : [
-              ...new Set([
-                ...c.actionPresets.map((a) => a.actionType),
-                'launch',
-                'intent',
-                'root_start',
-                'root_service',
-              ]),
-            ]
-        : choices[name]
+    const options = name === 'type' ? (s === 'background' ? c.backgroundTypes : actionTypes) : choices[name]
     function change(value: Attr) {
       fail('')
       if (name === 'id' && s === 'layer') {
@@ -539,6 +507,9 @@ export function Inspector({
       }
       edit(
         (t) => {
+          if (s === 'layer' && name === 'layout' && value === 'freeform') {
+            return convertToFreeform(t, find(t.root, node.id)!)
+          }
           const obj = target(t, s, true)
           if (value === undefined) Reflect.deleteProperty(obj, name)
           else
@@ -567,7 +538,7 @@ export function Inspector({
     const asset = assetFields[source]?.[name]
     if (asset) {
       const [kind, Icon] = asset
-      const fallback = source === 'layer' && node.kind === 'live_map'
+      const fallback = source === 'layer' && capabilities.properties === 'map'
       const fieldName =
         (s.startsWith('day') ? 'Day ' : '') +
         (fallback ? (name === 'icon' ? 'Fallback Icon' : 'Fallback Image') : label(name))
@@ -588,7 +559,7 @@ export function Inspector({
     if (
       s === 'layer' &&
       (name === 'title' || name === 'subtitle' || name === 'badgeText') &&
-      dynamicWidgets[name].includes(node.kind ?? 'tile')
+      capabilities.dynamic?.includes(name)
     ) {
       return (
         <DynamicTextField
@@ -643,6 +614,7 @@ export function Inspector({
               )}
             </>
           )}
+          {s === 'background' && <p>For video backgrounds, choose GIF or video to frames in Assets.</p>}
           {rows.map((row) =>
             Array.isArray(row) ? (
               <div className="property-pair" key={row[0]}>
@@ -653,6 +625,8 @@ export function Inspector({
               <div key={row}>{field(s, row)}</div>
             ),
           )}
+          {s === 'action' &&
+            fieldsForAction(node.action?.type).map((name) => <div key={name}>{field(s, name)}</div>)}
         </details>
       ))}
       {!showTheme && container && (
@@ -685,7 +659,7 @@ export function Inspector({
             >
               Wrap in panel
             </button>
-            {!node.layout && (
+            {capabilities.breakApart && (
               <button
                 onClick={() => {
                   const group = separateWidget(node)

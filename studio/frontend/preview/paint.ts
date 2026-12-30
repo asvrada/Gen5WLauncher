@@ -1,3 +1,4 @@
+import { backgroundAssets, isGif, isRaster, isSvg } from '../../shared/assets.ts'
 import type { Theme, LayoutNode } from '../../shared/model.ts'
 import { clockLines } from './clock.ts'
 import { linkedFps, nodeFps } from './animation.ts'
@@ -85,11 +86,13 @@ function backdrop(ctx: Context, theme: Theme, media: Media, sim: Sensors, t: num
     bg.type === 'solid' ? primary : gradient(ctx, r, primary, color(bg.secondaryColor, '#0d1e34'), 315),
   )
   const { w, h } = r
-  if (bg.type === 'bitmap' && bg.bitmapAsset) draw(ctx, media.image(bg.bitmapAsset), r, true)
-  if (bg.type === 'animated_frames' && bg.framesDir)
-    draw(ctx, media.frame(bg.framesDir, t, linkedFps(bg, sim, bg.fps)), r, true)
-  if (bg.type === 'video' && bg.videoAsset) draw(ctx, media.video(bg.videoAsset, bg.speed ?? 1), r, true)
-  if (bg.type === 'animated_gif' && bg.gifAsset) draw(ctx, media.gif(bg.gifAsset), r, true)
+  const { bitmapAsset, gifAsset, videoAsset, framesDir } = backgroundAssets(bg.type, bg)
+  if (bg.type === 'video') {
+    const path = videoAsset || framesDir
+    if (path) draw(ctx, media.video(path, bg.speed ?? 1), r, true)
+  } else if (bitmapAsset) draw(ctx, media.image(bitmapAsset), r, true)
+  else if (gifAsset) draw(ctx, media.gif(gifAsset), r, true)
+  else if (framesDir) draw(ctx, media.frame(framesDir, t, linkedFps(bg, sim, bg.fps)), r, true)
   const a = color(bg.accentColor, '#195f91'),
     b = color(bg.secondaryAccentColor, '#0e5a68')
   if (bg.type === 'animated_aurora' || bg.type === 'animated_mesh') {
@@ -272,9 +275,9 @@ function widget(ctx: Context, media: Media, box: Box, theme: Theme, sim: Sensors
   const icon = (r: Rect) => {
     if (!ref) return
     const img =
-      n.animIcon && !/\.(?:png|jpe?g|svg|webp)$/i.test(ref)
+      n.animIcon && !isRaster(ref) && !isSvg(ref)
         ? media.frame(ref, t, nodeFps(n, sim), 'icon:' + n.id)
-        : /\.gif$/i.test(ref)
+        : isGif(ref)
           ? media.gif(ref)
           : media.image(ref, s.iconTint ? color(s.iconTint) : undefined)
     draw(ctx, img, r, n.scaleType === 'cover')
@@ -287,10 +290,7 @@ function widget(ctx: Context, media: Media, box: Box, theme: Theme, sim: Sensors
       else
         drawLabel([
           title(text || 'Live Map', 20),
-          subtitle(
-            sim.values['map.source'] === 'none' ? 'Map off' : 'Waiting for ' + n.mapSource + ' navigation',
-            13,
-          ),
+          subtitle(sim.mapFeed === 'none' ? 'Map off' : 'Waiting for ' + n.mapSource + ' navigation', 13),
         ])
       return
     }

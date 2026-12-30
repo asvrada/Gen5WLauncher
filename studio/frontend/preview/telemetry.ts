@@ -1,106 +1,16 @@
 import type { LayoutNode, ThemeTokens } from '../../shared/model.ts'
 import { visible } from './visibility.ts'
-import { clamp } from './layout.ts'
+import { activePage, clamp } from './layout.ts'
+import catalog from '../presets.ts'
+import { mapLook } from './liveMap.ts'
 
-export const defaults: Record<string, string> = {
-  'hv.soc': '78',
-  'hv.range': '395',
-  'hv.battery_temp_min': '22',
-  'hv.health': '98',
-  'hv.ready': '1',
-  'hv.utility_mode': '0',
-  'hv.v2l_active': '0',
-  'hv.conditioning': '1',
-  'hv.conditioning_active': '0',
-  'conditioning.state': 'off',
-  'battery12v.soc': '92',
-  'gear.park': '1',
-  'engine.rpm': '850',
-  'engine.oil_temp': '95',
-  'engine.coolant_temp': '89',
-  'engine.boost_psi': '2.5',
-  'engine.power_hp': '32',
-  'engine.torque_lbft': '90',
-  'engine.g_long': '0',
-  'engine.g_lat': '0',
-  'engine.drive_mode': 'NORMAL',
-  'engine.running': '1',
-  'engine.mil': '0',
-  'engine.oil_status': '0',
-  'fuel.level': '68',
-  'fuel.disp_level': '9',
-  'fuel.range': '480',
-  'fuel.avg_economy': '28',
-  'fuel.low_warn': '0',
-  'map.source': 'phone',
-  'car.day_mode': '0',
-  parking_brake: '1',
-  speed: '0',
-  odometer: '18420',
-  'steering.angle': '0',
-  'pedal.accel': '0',
-  'brake.pressure': '0',
-  'driving.restricted': '0',
-  charging: '0',
-  'charging.remain_min': '0',
-  outside_temp: '20',
-  guide_lines: '0',
-  'battery12v.saver': '1',
-  'climate.auto_level': '1',
-  'climate.rear_on': '0',
-  'climate.rear_lock': '0',
-  'climate.air_clean': '0',
-  'climate.smart_vent': '1',
-  'climate.auto_defog': '1',
-  'climate.after_blow': '1',
-  'climate.on': '1',
-  'climate.auto': '1',
-  'climate.driver_temp': '22.22',
-  'climate.passenger_temp': '22.22',
-  'climate.fan_speed': '3',
-  'climate.vent_mode': '1',
-  'climate.ac': '1',
-  'climate.heat': '0',
-  'climate.sync': '1',
-  'climate.recirc': '0',
-  'climate.front_defrost': '0',
-  'climate.driver_only': '0',
-  defogger: '0',
-  wheel_heat: '0',
-  'audio.muted': '0',
-  'audio.volume': '16',
-  'media.playing': '1',
-  'media.title': 'Midnight City',
-  'media.artist': 'M83',
-  'media.album': "Hurry Up, We're Dreaming",
-  'media.source': 'CarPlay',
-  'media.progress': '62',
-  'media.elapsed': '2:31',
-  'media.duration': '4:03',
-  'hev.average': '42.6',
-  'hev.secondary': '48.2',
-  'hev.secondary_label': 'Drive Avg',
-  'profile.name': 'Driver 1',
-  'profile.id': '1',
-  'energy.drivetrain_kw': '12.4',
-  'energy.climate_kw': '1.1',
-  'energy.electronics_w': '340',
-  'energy.care_kw': '0',
-  'door.lock_state': '1',
-  'door.any_open': '0',
-  'trunk.open': '0',
-  'hood.open': '0',
-  'charge_door.open': '0',
-  'sunroof.open': '0',
-}
-for (const corner of ['fl', 'fr', 'rl', 'rr']) {
-  defaults['tyre.' + corner + '_psi'] = '36'
-  defaults['tyre.' + corner + '_status'] = 'OK'
-  defaults['door.' + corner] = defaults['window.' + corner] = '0'
-}
-for (const seat of ['driver', 'passenger', 'rear_left', 'rear_right']) {
-  defaults['seat_heat.' + seat] = defaults['seat_vent.' + seat] = '0'
-}
+export const sensorDefinitions = new Map(
+  catalog.telemetrySensors.filter((entry) => !entry.isHeader).map((entry) => [entry.key, entry]),
+)
+
+const defaults: Record<string, string> = { 'seat_vent.rear_left': '0', 'seat_vent.rear_right': '0' }
+for (const { key, sample } of sensorDefinitions.values()) if (sample !== undefined) defaults[key] = sample
+
 const aliases: Record<string, string> = {
   hv_soc: 'hv.soc',
   hv_ready: 'hv.ready',
@@ -128,45 +38,6 @@ function canonical(key: string) {
     .replace(/^(outside_temp|hv\.battery_temp_min|engine\.oil_temp|engine\.coolant_temp)_[cf]$/, '$1')
   return Object.hasOwn(aliases, key) ? aliases[key] : key
 }
-const switches: Record<string, string> = {
-  'gear.park': 'DRIVE|PARK',
-  'map.active': 'OFF|ACTIVE',
-  'car.day_mode': 'NIGHT|DAY',
-  'engine.running': 'OFF|RUNNING',
-  'engine.mil': 'OK|CHECK ENG',
-  'fuel.low_warn': 'OK|LOW',
-  parking_brake: 'RELEASED|EPB ON',
-  moving: 'STOPPED|MOVING',
-  charging: 'IDLE|CHARGING',
-  'hv.plug_state': 'UNPLUGGED|PLUGGED',
-  'hv.ready': 'STANDBY|READY',
-  'hv.conditioning_active': 'IDLE|HEATING',
-  'driving.restricted': 'OPEN|LOCKED',
-  'audio.muted': 'ACTIVE|MUTED',
-  'media.playing': 'PAUSED|PLAYING',
-  'door.lock_state': 'UNLOCKED|LOCKED',
-  'door.any_open': 'ALL CLOSED|DOOR OPEN',
-}
-const max: Record<string, number> = {
-  'engine.rpm': 8000,
-  'engine.boost_psi': 25,
-  'engine.power_hp': 350,
-  'engine.torque_lbft': 350,
-  'engine.g_long': 1.5,
-  'engine.g_lat': 1.5,
-  'fuel.avg_economy': 60,
-  'fuel.disp_level': 13,
-  'charging.remain_min': 600,
-  'climate.fan_speed': 8,
-  'climate.auto_level': 3,
-  'climate.vent_mode': 10,
-  'audio.volume': 45,
-  'steering.angle': 540,
-  'energy.drivetrain_kw': 250,
-  'energy.climate_kw': 10,
-  'energy.care_kw': 10,
-  'energy.electronics_w': 1500,
-}
 const temps = new Set([
   'outside_temp',
   'engine.oil_temp',
@@ -186,7 +57,12 @@ const paused: Record<string, string> = {
 }
 const toF = (v: number) => v * 1.8 + 32,
   toC = (v: number) => (v - 32) / 1.8
-export function sensors(tokens: ThemeTokens, overrides: Record<string, string>) {
+export function sensors(
+  tokens: ThemeTokens,
+  overrides: Record<string, string>,
+  root?: LayoutNode,
+  pages: Record<string, number> = {},
+) {
   const values = { ...defaults, ...overrides }
   for (const [key, value] of Object.entries(overrides)) {
     const k = canonical(key)
@@ -200,6 +76,16 @@ export function sensors(tokens: ThemeTokens, overrides: Record<string, string>) 
     mph = tokens.speedUnit === 'mph'
   for (const corner of ['fl', 'fr', 'rl', 'rr']) values['door.lock.' + corner] ??= values['door.lock_state']
   values['trunk.ptg_state'] ??= values['trunk.open']
+  const mapFeed = values['map.source']
+  function acceptsFeed(node: LayoutNode): boolean {
+    if (node.kind === 'live_map') return !!mapLook(node, mapFeed, false)
+    if (node.layout === 'pager') {
+      const page = activePage(node, pages)
+      return !!page && acceptsFeed(page)
+    }
+    return !!node.children?.some(acceptsFeed)
+  }
+  if (root && !acceptsFeed(root)) values['map.source'] = 'none'
   values['map.active'] = values['map.source'] === 'none' ? '0' : '1'
   values['gear.position'] ??= values['gear.park'] === '1' ? 'P' : 'D'
   values.moving ??= String(Number(values['gear.park'] === '0' && +values.speed > 0))
@@ -211,9 +97,13 @@ export function sensors(tokens: ThemeTokens, overrides: Record<string, string>) 
     const k = canonical(key)
     const raw = Object.hasOwn(values, k) ? values[k] : ''
     let value = raw === '' ? NaN : Number(raw)
-    let display = raw + unit,
-      lo = k === 'steering.angle' ? -540 : 0,
-      hi = max[k] ?? 100
+    const sensor =
+      sensorDefinitions.get(k) ??
+      (k.startsWith('seat_vent.') ? sensorDefinitions.get('seat_vent.driver') : undefined)
+    const suffix = unit || sensor?.defaultUnit || ''
+    let display = raw + suffix,
+      lo = sensor?.gaugeMin ?? sensor?.defaultMin ?? 0,
+      hi = sensor?.gaugeMax ?? sensor?.defaultMax ?? 100
     if (k === 'gear_speed' && !raw)
       display = +values['gear.park'] ? 'PARK' : +values.speed > 0 ? read('speed').display : 'DRIVE'
     else if (temps.has(k)) {
@@ -232,7 +122,11 @@ export function sensors(tokens: ThemeTokens, overrides: Record<string, string>) 
       if (k.startsWith('engine.')) [lo, hi] = celsius ? [0, 150] : [32, 300]
       if (!celsius) value = toF(value)
       const suffix = (unit || '°C').replace(/[cf]$/i, celsius ? 'C' : 'F')
-      display = (climate && celsius ? Math.round(value * 2) / 2 : Math.round(value)) + suffix
+      if (climate && /^(hi|lo|off|--)$/i.test(raw)) display = raw.toUpperCase()
+      else
+        display = Number.isFinite(value)
+          ? (climate && celsius ? Math.round(value * 2) / 2 : Math.round(value)) + suffix
+          : raw || '--'
     } else if (['speed', 'odometer', 'hv.range', 'fuel.range'].includes(k)) {
       const imperial = /_(mph|mi)$/.test(key)
         ? true
@@ -256,18 +150,13 @@ export function sensors(tokens: ThemeTokens, overrides: Record<string, string>) 
       const bar = unit.toLowerCase() === 'bar'
       const kpa = unit.toLowerCase() === 'kpa'
       value *= bar ? 0.0689476 : kpa ? 6.89476 : 1
-      hi = bar ? 2 : kpa ? 175 : 25
-      display = value.toFixed(bar ? 2 : 1) + ' ' + (unit || 'psi')
+      hi = bar ? 2 : kpa ? 175 : hi
+      display = value.toFixed(bar ? 2 : 1) + ' ' + suffix
     } else if (k === 'engine.g_lat' || k === 'engine.g_long') {
-      lo = -hi
-      display = value.toFixed(2) + ' ' + (unit || 'G')
+      display = value.toFixed(2) + ' ' + suffix
     } else if (k === 'engine.rpm' || k === 'engine.power_hp' || k === 'engine.torque_lbft') {
-      display =
-        Math.round(value) +
-        ' ' +
-        (unit || (k === 'engine.rpm' ? 'rpm' : k === 'engine.power_hp' ? 'hp' : 'lb-ft'))
-    } else if (k === 'fuel.level') display = raw + (unit || '%')
-    else if (k === 'fuel.avg_economy') {
+      display = Math.round(value) + ' ' + suffix
+    } else if (k === 'fuel.avg_economy') {
       const suffix = unit || values['fuel.avg_economy_unit']
       display = suffix ? raw + ' ' + suffix : raw
     } else if (['hev.average', 'hev.secondary'].includes(k)) {
@@ -280,32 +169,11 @@ export function sensors(tokens: ThemeTokens, overrides: Record<string, string>) 
         hi = 30
       } else hi = 60
       display = value.toFixed(1) + ' ' + u
-    } else if (Object.hasOwn(switches, k)) {
-      display = switches[k].split('|')[value] ?? raw
-      hi = 1
-    } else if (/^seat_(heat|vent)\./.test(k)) {
-      hi = 3
-      if (!unit) display = ['OFF', 'LOW', 'MED', 'HIGH'][value] ?? raw
-    } else if (k === 'climate.fan_speed' && !unit) display = value > 0 ? 'LVL ' + raw : 'OFF'
+    } else if (sensor?.states && !(unit && (k.startsWith('seat_') || k === 'climate.auto_level'))) {
+      display = sensor.states[value] ?? raw
+    } else if (k === 'climate.fan_speed' && !unit) display = value > 0 ? 'Lvl ' + raw : 'OFF'
     else if (k === 'charging.remain_min') display = value > 0 ? raw + (unit || 'm') : '--'
-    else if (k.startsWith('door.lock.')) {
-      display = value ? 'LOCKED' : 'UNLOCKED'
-      hi = 1
-    } else if (/^(door|window|trunk|hood|sunroof|charge_door)\./.test(k)) {
-      display = value ? 'OPEN' : 'CLOSED'
-      hi = 1
-    } else if (
-      /^(climate|hv)\.|^(defogger|wheel_heat)$/.test(k) &&
-      !['hv.soc', 'hv.health', 'climate.vent_mode', 'climate.fan_speed', 'climate.auto_level'].includes(k) &&
-      [0, 1].includes(value)
-    ) {
-      display = value ? 'ON' : 'OFF'
-      hi = 1
-    } else if (k.endsWith('.soc') || k === 'media.progress') display = raw + (unit || '%')
-    else if (k.endsWith('_psi')) {
-      display = raw + ' ' + (unit || 'psi')
-      hi = 60
-    } else if (k.startsWith('energy.')) display = raw + ' ' + (unit || (k.endsWith('_w') ? 'W' : 'kW'))
+    else if (suffix && (k.endsWith('_psi') || k.startsWith('energy.'))) display = raw + ' ' + suffix
     return { raw: k === 'gear_speed' ? display : raw, display, value, lo, hi }
   }
   function format(n: LayoutNode, text?: string) {
@@ -341,6 +209,6 @@ export function sensors(tokens: ThemeTokens, overrides: Record<string, string>) 
       return s.raw && s.raw !== '--' ? s : undefined
     })
   }
-  return { read, format, gauge, isVisible, values }
+  return { read, format, gauge, isVisible, values, mapFeed }
 }
 export type Sensors = ReturnType<typeof sensors>

@@ -11,7 +11,7 @@ import { Library, NewTheme, ThemeActions } from './dialogs/Projects.tsx'
 import { SettingsButton, StudioSettings } from './dialogs/Settings.tsx'
 import c from './presets.ts'
 import { captureThumbnail } from './preview/index.tsx'
-import { defaults } from './preview/telemetry.ts'
+import { sensorDefinitions } from './preview/telemetry.ts'
 import authoringTemplate from './authoring.md?raw'
 import news from '../../CHANGELOG.md?raw'
 import { Store } from './Store.tsx'
@@ -136,13 +136,14 @@ function Simulation({ s }: Props) {
         <button onClick={() => s.sensors({})}>Reset</button>
       </div>
       <p>
-        Simulate readings locally. Use 1 for on and 0 for off. Enter temperatures in °C and speed in km/h.
+        Simulate readings locally. Use 1 for on and 0 for off. Battery conditioning uses 2 for on. Enter
+        temperatures in °C and speed in km/h.
       </p>
       <div className="grid grid-cols-2 gap-x-5">
         <label>
           Preview mode
           <select
-            value={s.telemetry['car.day_mode'] ?? defaults['car.day_mode']}
+            value={s.telemetry['car.day_mode'] ?? sensorDefinitions.get('car.day_mode')?.sample}
             onChange={(e) => s.sensors({ ...s.telemetry, 'car.day_mode': e.target.value })}
           >
             <option value="0">Night</option>
@@ -152,7 +153,7 @@ function Simulation({ s }: Props) {
         <label>
           Simulated map source
           <select
-            value={s.telemetry['map.source'] ?? defaults['map.source']}
+            value={s.telemetry['map.source'] ?? sensorDefinitions.get('map.source')?.sample}
             onChange={(e) => s.sensors({ ...s.telemetry, 'map.source': e.target.value })}
           >
             <option value="phone">Phone</option>
@@ -160,14 +161,14 @@ function Simulation({ s }: Props) {
             <option value="none">Off</option>
           </select>
         </label>
-        {c.telemetrySensors
-          .filter((x) => !['car.day_mode', 'map.active', 'map.source'].includes(x.key))
-          .filter((x) => !x.isHeader && x.dropdownLabel.toLowerCase().includes(q.toLowerCase()))
+        {[...sensorDefinitions.values()]
+          .filter((x) => x.key && !['car.day_mode', 'map.active', 'map.source'].includes(x.key))
+          .filter((x) => x.dropdownLabel.toLowerCase().includes(q.toLowerCase()))
           .map((x) => (
             <label key={x.key}>
               {x.display}
               <input
-                value={s.telemetry[x.key] ?? defaults[x.key] ?? ''}
+                value={s.telemetry[x.key] ?? x.sample ?? ''}
                 placeholder={x.key}
                 title={x.key}
                 onChange={(e) => s.sensors({ ...s.telemetry, [x.key]: e.target.value })}

@@ -11,7 +11,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import catalog from '../presets.ts'
-import { sensors } from '../preview/telemetry.ts'
+import { widgetCapabilities } from '../../shared/widgets.ts'
+import { sensors, sensorDefinitions } from '../preview/telemetry.ts'
 import { find } from '../tree.ts'
 import type { Studio } from '../useStudio.ts'
 import { CatalogBrowser, groupCatalog } from './CatalogBrowser.tsx'
@@ -43,8 +44,8 @@ export function DynamicValues({ s }: { s: Studio }) {
   const target = s.valueTarget!
   const node = s.node!
   const binding = target.field === 'telemetryKey'
-  const image = node.kind === 'image' || node.kind === 'icon' || node.kind === 'album_art'
-  const sim = sensors(s.theme!.tokens, s.telemetry)
+  const image = widgetCapabilities(node).image
+  const sim = sensors(s.theme!.tokens, s.telemetry, s.theme!.root, s.pages)
   const [custom, setCustom] = useState(node.telemetryKey ?? '')
 
   function choose(key: string) {
@@ -52,7 +53,7 @@ export function DynamicValues({ s }: { s: Studio }) {
     s.edit((theme) => {
       const layer = find(theme.root, node.id)!
       if (target.field === 'telemetryKey') {
-        const sensor = catalog.telemetrySensors.find((entry) => entry.key === key)
+        const sensor = sensorDefinitions.get(key)
         layer.telemetryKey = key
         if (sensor) {
           layer.minValue = sensor.defaultMin
