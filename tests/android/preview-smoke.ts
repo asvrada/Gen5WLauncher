@@ -6,6 +6,7 @@ import { _electron } from 'playwright'
 import { expect } from '@playwright/test'
 import { strToU8, zipSync } from 'fflate'
 import sharp from 'sharp'
+import { compareRendering } from './rendering.ts'
 import { studioCli } from '../desktop/cli.ts'
 import { previewSdk } from '../../scripts/android/preview-sdk.ts'
 import { emulatorSerial } from '../../scripts/android/preview-session.ts'
@@ -28,12 +29,14 @@ const layout = {
   root: { id: 'root', type: 'panel', layout: 'freeform', style: { transparent: true }, children: [] },
 }
 
-async function screenCoverage(serial: string, rgb: string) {
-  const png = execFileSync(adb, ['-s', serial, 'exec-out', 'screencap', '-p'], {
+function screenshot(serial: string) {
+  return execFileSync(adb, ['-s', serial, 'exec-out', 'screencap', '-p'], {
     maxBuffer: 32 * 1024 * 1024,
     timeout: 5000,
   })
-  const pixels = await sharp(png).removeAlpha().raw().toBuffer()
+}
+async function screenCoverage(serial: string, rgb: string) {
+  const pixels = await sharp(screenshot(serial)).removeAlpha().raw().toBuffer()
   const target = parseInt(rgb, 16)
   let count = 0
   for (let i = 0; i < pixels.length; i += 3) {
@@ -73,7 +76,16 @@ try {
   await page.locator('input[accept=".zip"]').setInputFiles({
     name: 'preview-smoke.zip',
     mimeType: 'application/zip',
-    buffer: Buffer.from(zipSync({ 'layout.json': strToU8(JSON.stringify(layout)) })),
+    buffer: Buffer.from(
+      zipSync({
+        'layout.json': strToU8(JSON.stringify(layout)),
+        'media/fallback.gif': await sharp({
+          create: { width: 32, height: 12, channels: 3, background: '#ff0000' },
+        })
+          .gif()
+          .toBuffer(),
+      }),
+    ),
   })
   await expect(canvas).toHaveAttribute('aria-label', 'Theme preview, ' + layout.name)
 
@@ -112,7 +124,15 @@ try {
   await check('Edit', edited)
   await page.getByTitle('Undo', { exact: true }).click()
   await check('Undo', patched)
+  await compareRendering(page, () => screenshot(serial))
+  await page.getByTitle('Save locally').click()
+  await expect(page.getByRole('status')).toHaveText('Saved locally')
   await settings.click()
+  execFileSync(adb, ['-s', serial, 'shell', 'am', 'force-stop', 'com.gen5w.preview'], { timeout: 5000 })
+  await expect(page.getByRole('alert')).toContainText('Lost Android preview', { timeout: 20000 })
+  await page.getByRole('button', { name: 'Retry preview' }).click()
+  await expect(page.getByRole('button', { name: 'Stop preview' })).toBeEnabled({ timeout: 60000 })
+  await check('Restart after disconnect', 'ff0000')
   await page.getByRole('button', { name: 'Stop preview' }).click()
   await expect(page.getByRole('button', { name: 'Start preview' })).toBeEnabled({ timeout: 10000 })
   await close.click()
